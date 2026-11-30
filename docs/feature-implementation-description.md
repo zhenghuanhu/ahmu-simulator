@@ -85,3 +85,24 @@ AHMU 仿真器应具备 ICD 导入功能，支持解析 ICD 文件（JSON/XML）
 ## 4.3.20 功能模型生成
 
 AHMU 仿真器应具备功能模型生成功能，支持生成故障模型、FDE 驾驶舱效应消息池、ACR 构型目录等功能模型，供各服务启动初始化使用。（⚠️ 与 4.3.18 的边界需依据技术文档原条款明确，当前为代码内置生成）
+
+---
+
+## 附录：8 个双源参数在 ICD（XML）中的来源定位
+
+> 数据来源：`Member_System_all_sender_icd_v6_1_1.xml`。筛选口径：**双源参数**指该参数在 XML 中同时存在两个（或以上）来源（L/R、A/B 通道、多台冗余 LRU）。
+>
+> 结论：**6 个确认满足「XML 双源」，2 个无法确认**。
+
+| # | 双源参数 | XML 来源位置 | ATA 成员系统 | 对应参数 | 匹配依据 / 备注 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `air_ground_status`（空地状态） | `HF_AUDIOMANAGEMENTUNIT_LCLASS…L352…Weight_On_Wheels_Discrete`(7841) + `…_RCLASS…`(11454)；`HF_FSECUCLASS…L320…WOW`(62203)、`HF_FGMCCLASS…L273…Weight_On_Wheels`(64260) | AMU（ATA 23）、FSECU（ATA 27）、FGMC（ATA 28） | `Weight_On_Wheels_Discrete`/`WOW`/`Weight_On_Wheels`（DIS 1=地/0=空） | ✅ AMU_L/R 双源 + FSECU/FGMC 多源；代码别名 `All_Gear_WOW` 在 XML 中不存在 |
+| 2 | `airspeed`（空速） | `HF_FLIGHT_CONTROL_MODULE_CLASS.FCS_Output_ADA20.DS7.Voted_Calibrated_Airspeed`：FCM_1(51018)+FCM_2(55343)+FCM_3(59668) | FCM 飞控模块（ATA 27） | `Voted_Calibrated_Airspeed`（FLOAT 32，knots） | ✅ FCM_1/2/3 三台冗余 |
+| 3 | `ground_speed`（地速） | `APP_FMBA_NAV…L312_Ground_Speed`(101668) + `APP_FMS_NAV…`(107293) + `HF_INERTIALREFERENCEUNIT…L312`(108493) + `HF_BDNR…L112_GNSS_Gnd_Spd`(113057) | FMS 导航（ATA 34）、IRU 惯导（ATA 3443）、BDNR 北斗（ATA 34） | `Ground_Speed`（BNR 16/19，knots） | ✅ 跨系统多源 |
+| 4 | `fcm_corrected_altitude_rate`（高度变化率） | `HF_FLIGHT_CONTROL_MODULE_CLASS.FCS_Output_ADA20.DS3.Voted_Altitude_Rate`：FCM_1(51000)+FCM_2(55325)+FCM_3(59650) | FCM 飞控模块（ATA 27） | `Voted_Altitude_Rate`（FLOAT 32，ft/min） | ✅ FCM_1/2/3 三台冗余 |
+| 5 | `engine_thrust_lever_angle`（油门推力角度） | `HF_FLIGHT_CONTROL_MODULE_CLASS…Engine_TLA_Not_TOGA`(51730/56055/60380)；`HF_EEC_CHCLASS…TLA_Not_At_Idle_During_Start`(180344/182975/185606/188237) | FCM（ATA 27）、EEC 发动机电子控制器（ATA 73） | `Engine_TLA_Not_TOGA`、`TLA_Not_At_Idle_During_Start`（DIS 1bit） | ✅ FCM/EEC 多源；但无油门角度数值信号 |
+| 6 | `flight_altitude`（飞行高度） | `HF_FLIGHT_CONTROL_MODULE_CLASS.FCS_Output_ADA20.DS2.Voted_Pressure_Altitude`：FCM_1(50997)+FCM_2(55322)+FCM_3(59647) | FCM 飞控模块（ATA 27） | `Voted_Pressure_Altitude`（FLOAT 32，ft） | ✅ FCM_1/2/3 三台冗余 |
+| 7 | `brake_status`（刹车状态） | 不确定 —— XML 中未找到 | — | — | ⚠️ **不确定**：XML 无 `Brake_Pressure` 信号（仅飞控 `Speedbrake_*` 减速板）；信息缺失 |
+| 8 | `maintenance_switch_position`（维护开关位置） | 不确定 —— XML 中无位置参数 DP | — | — | ⚠️ **不确定**：XML 无位置参数定义（仅 `Ground_Test_Enabled`(51317)、`Maintenance_Switch_Fault`(93476) 单源/故障信号） |
+
+**筛选说明**：满足「XML 双源」的参数共 6 个（#1~#6），双源形态分三类——同型多台冗余（空速/高度变化率/高度，FCM_1/2/3）、跨系统多源（地速 FMS/IRU/BDNR、轮载 AMU/FSECU/FGMC）、离散位多源（油门 FCM/EEC）。无法确认的 2 个（#7 刹车、#8 维护开关）均因 XML 中无对应信号/位置参数而如实标注「不确定」，未编造对应关系。
