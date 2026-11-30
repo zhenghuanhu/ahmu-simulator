@@ -91,16 +91,42 @@
         <div class="ata-list-panel">
           <div class="panel-title ohms-dim">ATA 章节</div>
           <div class="ata-list">
-            <div
-              v-for="g in ataList"
-              :key="g.id"
-              class="ata-item"
-              :class="{ 'ata-item-selected': selectedAta === g.ata }"
-              @click="onToggleAta(g.ata)"
-            >
-              <span class="ata-radio-dot" :class="{ 'ata-radio-dot-on': selectedAta === g.ata }"></span>
-              <span class="ata-ata">{{ g.ata ? 'ATA ' + g.ata : '未分类' }}</span>
-              <span v-if="g.abbr" class="ata-abbr ohms-dim">{{ g.abbr }}</span>
+            <div v-for="g in ataList" :key="g.id" class="ata-group">
+              <div
+                class="ata-item"
+                :class="{ 'ata-item-selected': selectedAta === g.ata }"
+                @click="onToggleAta(g.ata)"
+              >
+                <span class="ata-radio-dot" :class="{ 'ata-radio-dot-on': selectedAta === g.ata }"></span>
+                <span class="ata-ata">{{ g.ata ? 'ATA ' + g.ata : '未分类' }}</span>
+                <span v-if="g.abbr" class="ata-abbr ohms-dim">{{ g.abbr }}</span>
+              </div>
+              <!-- 装备类别 (选中章节时展开) -->
+              <div v-if="selectedAta === g.ata" class="ata-category-list">
+                <div v-for="c in g.categories" :key="c.category" class="ata-category-group">
+                  <div
+                    class="ata-category-item"
+                    :class="{ 'ata-category-selected': selectedCategory === c.category }"
+                    @click="onToggleCategory(c.category)"
+                  >
+                    <span class="ata-radio-dot" :class="{ 'ata-radio-dot-on': selectedCategory === c.category }"></span>
+                    <span class="ata-category-text">{{ c.category }}</span>
+                  </div>
+                  <!-- 装备名称 (选中类别时展开) -->
+                  <div v-if="selectedCategory === c.category" class="ata-member-list">
+                    <div
+                      v-for="m in c.members"
+                      :key="m.name"
+                      class="ata-member-item"
+                      :class="{ 'ata-member-selected': selectedMember === m.name }"
+                      @click="onToggleMember(m.name)"
+                    >
+                      <span class="ata-radio-dot" :class="{ 'ata-radio-dot-on': selectedMember === m.name }"></span>
+                      <span class="ata-member-text">{{ m.name }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
           <div v-if="!ataList.length" class="ohms-dim" style="text-align: center; padding: 40px;">
@@ -112,13 +138,13 @@
         <div class="frame-panel">
           <div class="panel-title">
             <span>消息帧列表</span>
-            <span v-if="selectedGroup" class="ohms-dim" style="margin-left: 8px;">
-              {{ selectedGroup.ata ? 'ATA ' + selectedGroup.ata : '未分类' }}<template v-if="selectedGroup.abbr"> · {{ selectedGroup.abbr }}</template>
-            </span>
+            <span v-if="selectedPath" class="ohms-dim" style="margin-left: 8px;">{{ selectedPath }}</span>
+            <span v-else class="ohms-dim" style="margin-left: 8px;">请选择 ATA 章节 / 装备类别 / 装备名称</span>
+            <span v-if="frames.length" class="ohms-dim" style="margin-left: 8px;">{{ frames.length }} 帧 · {{ signalTotal }} 信号</span>
           </div>
           <el-table v-if="frames.length" :data="frames" size="small" style="width: 100%;" @row-click="onFrameClick">
             <el-table-column prop="message_id" label="消息帧标识" min-width="200" show-overflow-tooltip />
-            <el-table-column prop="member_system" label="成员系统" min-width="130" show-overflow-tooltip />
+            <el-table-column prop="member_system" label="装备名称" min-width="130" show-overflow-tooltip />
             <el-table-column prop="protocol" label="协议" width="70" />
             <el-table-column label="协议标识" width="95">
               <template #default="{ row }">
@@ -200,19 +226,64 @@ const ATA_ABBR_MAP = {
   71: ['Propulsion'], 73: ['EEC'], 77: ['EMU'], 78: ['EICU'],
 }
 
-// ATA 章节单选列表 (左侧展示, 按 ATA 升序)
+// ATA 章节列表 (左侧展示, 含装备类别两级, 按 ATA 升序)
 const ataList = computed(() => {
-  return atas.value.map(g => ({
-    id: 'ata-' + (g.ata || 'unassigned'),
-    ata: g.ata,
-    abbr: (ATA_ABBR_MAP[g.ata] || []).join('/'),
-  }))
+  return atas.value.map(g => {
+    const catMap = {}
+    g.members.forEach(m => {
+      const c = m.category || '(未分类)'
+      if (!catMap[c]) catMap[c] = { category: c, frames: 0, signals: 0, members: [] }
+      catMap[c].frames += m.frames
+      catMap[c].signals += m.signals
+      catMap[c].members.push({ name: m.name, frames: m.frames, signals: m.signals })
+    })
+    return {
+      id: 'ata-' + (g.ata || 'unassigned'),
+      ata: g.ata,
+      abbr: (ATA_ABBR_MAP[g.ata] || []).join('/'),
+      categories: Object.values(catMap).sort((a, b) => a.category.localeCompare(b.category)),
+    }
+  })
 })
 
 // 当前选中的 ATA 章节 (null=未选中; ''=未分类章节)
 const selectedAta = ref(null)
 const selectedGroup = computed(() => {
   return ataList.value.find(g => g.ata === selectedAta.value) || null
+})
+
+// 当前选中的装备类别 (null=未选中)
+const selectedCategory = ref(null)
+
+// 当前选中的装备名称 (null=未选中)
+const selectedMember = ref(null)
+
+// 当前帧列表的信号总数 (用于表头数量展示)
+const signalTotal = computed(() => {
+  return frames.value.reduce((s, f) => s + (f.signal_count || 0), 0)
+})
+
+// 完整索引路径 ATA{ata}.{category}.{name} (随选中层级变化)
+const selectedPath = computed(() => {
+  if (selectedMember.value) {
+    // 反查装备名所属的 ata + category
+    for (const g of ataList.value) {
+      for (const c of g.categories) {
+        if (c.members.some(m => m.name === selectedMember.value)) {
+          return `ATA${g.ata}.${c.category}.${selectedMember.value}`
+        }
+      }
+    }
+    return selectedMember.value
+  }
+  if (selectedCategory.value && selectedAta.value !== null) {
+    return `ATA${selectedAta.value}.${selectedCategory.value}`
+  }
+  if (selectedAta.value !== null) {
+    const abbr = selectedGroup.value ? selectedGroup.value.abbr : ''
+    return `ATA${selectedAta.value}` + (abbr ? ` · ${abbr}` : '')
+  }
+  return ''
 })
 
 const api = (path) => {
@@ -287,6 +358,8 @@ const clearIcd = () => {
           atas.value = []
           frames.value = []
           selectedAta.value = null
+          selectedCategory.value = null
+          selectedMember.value = null
           fetchAll()
         } else {
           ElMessage.error(data.message || '清除失败')
@@ -300,11 +373,44 @@ const onToggleAta = (ata) => {
   if (selectedAta.value === ata) {
     // 再次点击已选章节 -> 取消选中
     selectedAta.value = null
+    selectedCategory.value = null
+    selectedMember.value = null
     frames.value = []
   } else {
     // 选中该章节 (单值状态, 自动取消其他章节)
     selectedAta.value = ata
+    selectedCategory.value = null
+    selectedMember.value = null
     fetch(api(`/api/v1/icd/frames?ata=${encodeURIComponent(ata ?? '')}`)).then(r => r.json()).then(data => {
+      frames.value = data.frames || []
+    })
+  }
+}
+
+const onToggleCategory = (category) => {
+  if (selectedCategory.value === category) {
+    // 再次点击已选类别 -> 收起装备名
+    selectedCategory.value = null
+    selectedMember.value = null
+    frames.value = []
+  } else {
+    // 选中该类别 -> 展开装备名 + 列出该类别所有帧
+    selectedCategory.value = category
+    selectedMember.value = null
+    fetch(api(`/api/v1/icd/frames?category=${encodeURIComponent(category)}`)).then(r => r.json()).then(data => {
+      frames.value = data.frames || []
+    })
+  }
+}
+
+const onToggleMember = (name) => {
+  if (selectedMember.value === name) {
+    // 再次点击已选装备 -> 取消选中
+    selectedMember.value = null
+    frames.value = []
+  } else {
+    selectedMember.value = name
+    fetch(api(`/api/v1/icd/frames?member=${encodeURIComponent(name)}`)).then(r => r.json()).then(data => {
       frames.value = data.frames || []
     })
   }
@@ -341,7 +447,9 @@ onMounted(() => {
   align-items: flex-start;
 }
 .ata-list-panel {
-  width: 250px;
+  min-width: 240px;
+  max-width: 360px;
+  width: auto;
   flex-shrink: 0;
   border: 1px solid #222;
   border-radius: 4px;
@@ -367,14 +475,13 @@ onMounted(() => {
 .ata-item {
   display: flex;
   align-items: center;
-  height: 32px;
-  padding: 0 8px;
+  min-height: 32px;
+  padding: 4px 8px;
   border-radius: 4px;
   border: 1px solid transparent;
   cursor: pointer;
   text-align: left;
   box-sizing: border-box;
-  white-space: nowrap;
 }
 .ata-ata {
   flex-shrink: 0;
@@ -385,9 +492,9 @@ onMounted(() => {
 .ata-abbr {
   font-size: 11px;
   margin-left: 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.4;
 }
 .ata-item:hover {
   background: rgba(0, 212, 255, 0.06);
@@ -419,6 +526,60 @@ onMounted(() => {
   height: 6px;
   border-radius: 50%;
   background: #00d4ff;
+}
+.ata-category-list {
+  padding-left: 20px;
+}
+.ata-category-item {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+}
+.ata-category-item:hover {
+  background: rgba(0, 212, 255, 0.06);
+}
+.ata-category-selected {
+  background: rgba(0, 212, 255, 0.12);
+  border-color: #00d4ff;
+}
+.ata-category-text {
+  font-size: 12px;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.4;
+}
+.ata-member-list {
+  padding-left: 20px;
+}
+.ata-member-item {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+}
+.ata-member-item:hover {
+  background: rgba(0, 212, 255, 0.06);
+}
+.ata-member-selected {
+  background: rgba(0, 212, 255, 0.12);
+  border-color: #00d4ff;
+}
+.ata-member-text {
+  font-size: 12px;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.4;
 }
 
 .log-list {

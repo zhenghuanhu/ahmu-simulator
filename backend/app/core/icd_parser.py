@@ -174,6 +174,7 @@ class ICDParser:
         self.import_log: list[dict] = []  # 导入日志 [{step, message, level, timestamp}]
         self._is_loaded = False
         self._member_ata: dict[str, str] = {}  # 成员系统 -> ATA 章节号 (XML 提取, 前 2 位)
+        self._member_namedef: dict[str, str] = {}  # 成员系统 -> NameDef (装备类别定义名)
 
     def _log(self, step: str, message: str, level: str = "info"):
         """记录导入日志"""
@@ -441,6 +442,7 @@ class ICDParser:
         self.member_models = parsed["member_models"]
         self.icd_entries = parsed["icd_entries"]
         self._member_ata = parsed.get("member_ata", {})
+        self._member_namedef = parsed.get("member_namedef", {})
         self._is_loaded = True
 
         report = parsed["report"]
@@ -488,6 +490,7 @@ class ICDParser:
                 },
                 "icd_entries": self.icd_entries,
                 "member_ata": self._member_ata,
+                "member_namedef": self._member_namedef,
             }
 
             with open(ICD_CACHE_FILE, "wb") as f:
@@ -510,6 +513,7 @@ class ICDParser:
             self.member_models = {}
             self.icd_entries = cache_data.get("icd_entries", [])
             self._member_ata = cache_data.get("member_ata", {})
+            self._member_namedef = cache_data.get("member_namedef", {})
             # 兼容旧缓存: 无 member_ata 时从 icd_entries 的 ata 字段重建
             if not self._member_ata:
                 self._member_ata = {
@@ -554,6 +558,23 @@ class ICDParser:
         """获取所有装备成员系统列表 (排除应用分区)"""
         return [m for m in self.member_models.keys() if self._is_equipment(m)]
 
+    @staticmethod
+    def _normalize_namedef(namedef: str) -> str:
+        """规范化 NameDef -> 装备类别名 (去 HF_ 前缀 + _CLASS/CLASS 后缀)
+
+        HF_FLIGHT_CONTROL_MODULE_CLASS -> FLIGHT_CONTROL_MODULE
+        HF_IAMS_VALVECLASS -> IAMS_VALVE
+        HF_ABCUCLASS -> ABCU
+        """
+        s = (namedef or "").strip()
+        if s.startswith("HF_"):
+            s = s[3:]
+        if s.endswith("_CLASS"):
+            s = s[:-6]
+        elif s.endswith("CLASS"):
+            s = s[:-5]
+        return s
+
     def get_ata_mapping(self) -> list[dict]:
         """
         获取 ATA 章节 -> 成员系统 聚合映射 (两级树形展示用)
@@ -569,6 +590,7 @@ class ICDParser:
             signal_count = sum(len(f.signals) for f in model.frames.values())
             groups.setdefault(ata, []).append({
                 "name": member,
+                "category": self._normalize_namedef(self._member_namedef.get(member, "")),
                 "frames": frame_count,
                 "signals": signal_count,
             })
@@ -580,15 +602,19 @@ class ICDParser:
         return result
 
     def get_all_frames(self, member: Optional[str] = None,
-                       ata: Optional[str] = None) -> list[dict]:
+                       ata: Optional[str] = None,
+                       category: Optional[str] = None) -> list[dict]:
         """
         获取消息帧列表 (摘要)
         供前端展示功能模型: 消息帧标识 + 协议 + 信号数
-        支持按成员系统(member)或按 ATA 章节(ata)过滤
+        支持按成员系统(member)/按 ATA 章节(ata)/按装备类别(category)过滤
         """
         frames = []
         if member:
             members = [member]
+        elif category is not None:
+            members = [m for m in self.member_models
+                       if self._normalize_namedef(self._member_namedef.get(m, "")) == category]
         elif ata is not None:
             members = [m for m, a in self._member_ata.items() if a == ata]
         else:
@@ -717,6 +743,7 @@ class ICDParser:
         self.member_models = {}
         self.icd_entries = []
         self._member_ata = {}
+        self._member_namedef = {}
         self.import_log = []
         self._is_loaded = False
         if ICD_CACHE_FILE.exists():

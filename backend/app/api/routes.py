@@ -937,9 +937,10 @@ async def get_icd_atas():
 
 
 @router.get("/icd/frames")
-async def get_icd_frames(member: Optional[str] = None, ata: Optional[str] = None):
+async def get_icd_frames(member: Optional[str] = None, ata: Optional[str] = None,
+                         category: Optional[str] = None):
     """获取消息帧列表 (功能模型摘要)"""
-    frames = icd_parser.get_all_frames(member, ata)
+    frames = icd_parser.get_all_frames(member, ata, category)
     return {"total": len(frames), "frames": frames}
 
 

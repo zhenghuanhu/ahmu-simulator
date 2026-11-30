@@ -143,6 +143,8 @@ class XmlIcdParser:
 
         # 成员系统 ATA 映射 (Name -> ATA 章节号, 取前 2 位)
         self._member_ata: dict[str, str] = {}
+        # 成员系统 NameDef 映射 (Name -> 装备类别定义名, 如 HF_FLIGHT_CONTROL_MODULE_CLASS)
+        self._member_namedef: dict[str, str] = {}
 
     # ==================== 信号提取 ====================
 
@@ -477,6 +479,7 @@ class XmlIcdParser:
         # 保存成员系统 ATA 章节号 (ATA="21XXXX"/"2601"/"270000" 等 → 取前 2 位)
         ata_raw = member_elem.get("ATA", "").strip()
         self._member_ata[name] = ata_raw[:2] if ata_raw else ""
+        self._member_namedef[name] = member_elem.get("NameDef", "").strip()
 
         # 遍历端口
         for port in list(member_elem):
@@ -535,6 +538,7 @@ class XmlIcdParser:
             "member_models": self.member_models,
             "icd_entries": self.icd_entries,
             "member_ata": self._member_ata,
+            "member_namedef": self._member_namedef,
             "report": self._build_report(),
         }
 
