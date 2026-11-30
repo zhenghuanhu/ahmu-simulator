@@ -696,55 +696,20 @@ class ICDParser:
     def is_loaded(self) -> bool:
         return self._is_loaded
 
-    def generate_demo_icd(self, output_path: str, member_count: int = 20):
-        """生成演示ICD文件 (用于本地测试)"""
-        messages = []
-        for i in range(1, member_count + 1):
-            member = f"MEM{i:03d}"
-            # 故障报告消息帧
-            messages.append({
-                "message_id": f"{member}-DB01-FAULT_REPORT",
-                "member_system": member,
-                "database_name": "DB01",
-                "frame_name": "FAULT_REPORT",
-                "protocol": "A664",
-                "vl_id": (i % 10) + 1,
-                "port_id": i,
-                "signals": [
-                    {"name": "fault_code", "bit_offset": 0, "bit_length": 16,
-                     "resolution": 1.0, "unit": "", "data_type": "uint",
-                     "min_val": 0, "max_val": 9999},
-                    {"name": "severity", "bit_offset": 16, "bit_length": 4,
-                     "resolution": 1.0, "unit": "", "data_type": "uint",
-                     "min_val": 0, "max_val": 3},
-                    {"name": "flight_segment", "bit_offset": 24, "bit_length": 8,
-                     "resolution": 1.0, "unit": "", "data_type": "int",
-                     "min_val": -128, "max_val": 127},
-                ]
-            })
-            # 状态参数消息帧
-            messages.append({
-                "message_id": f"{member}-DB01-STATUS_PARAM",
-                "member_system": member,
-                "database_name": "DB01",
-                "frame_name": "STATUS_PARAM",
-                "protocol": "A429",
-                "label_id": i % 256,
-                "signals": [
-                    {"name": "temperature", "bit_offset": 11, "bit_length": 11,
-                     "resolution": 0.1, "offset": -50.0, "unit": "C",
-                     "data_type": "float", "min_val": -50, "max_val": 150},
-                    {"name": "voltage", "bit_offset": 22, "bit_length": 8,
-                     "resolution": 0.1, "unit": "V",
-                     "data_type": "float", "min_val": 0, "max_val": 30},
-                ]
-            })
+    def clear(self) -> dict:
+        """清空已导入的 ICD 数据 (内存模型 + 缓存快照)
 
-        icd_data = {"messages": messages}
-        with open(output_path, "w", encoding="utf-8") as f:
-            json.dump(icd_data, f, ensure_ascii=False, indent=2)
-        logger.info(f"演示ICD已生成: {output_path} ({len(messages)}条消息)")
-        return output_path
+        清除后需用户重新导入 ICD 文件; 缓存快照 icd_snapshot.msgpack 一并删除。
+        """
+        self.member_models = {}
+        self.icd_entries = []
+        self._member_ata = {}
+        self.import_log = []
+        self._is_loaded = False
+        if ICD_CACHE_FILE.exists():
+            ICD_CACHE_FILE.unlink()
+        logger.info("ICD 数据已清空 (内存 + 缓存快照)")
+        return {"status": "ok", "message": "ICD 数据已清空"}
 
 
 # 全局单例

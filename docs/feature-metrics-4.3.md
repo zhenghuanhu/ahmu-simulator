@@ -339,7 +339,6 @@
 - `backend/app/core/icd_parser.py:243` `parse_icd_file`
 - `backend/app/core/icd_parser.py:495` `load_cache`
 - `backend/app/core/icd_parser.py:530` `get_all_members`
-- `backend/app/core/icd_parser.py:678` `generate_demo_icd`
 - `backend/app/core/icd_xml_parser.py`（XML 解析）
 - 前端：`frontend/src/views/ICDManagement.vue`
 

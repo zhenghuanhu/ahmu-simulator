@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MemberSystems>
+  <!-- 飞控模块 1 (ATA 27) -->
+  <MemberSystem Name="HF_FCM_1" ATA="27xxxx">
+    <HFQueuingPort Name="FCS_Output">
+      <A664Message Name="FCS_Output_ADA20" VLID="1" MessageSize="64" TransmissionIntervalMinimum="20">
+        <DS Name="DS1" ByteOffsetWithinMsg="0" DataSetSize="16">
+          <DP Name="Voted_Calibrated_Airspeed" DataFormatType="FLOAT" ParameterSize="32" BitOffsetWithinDS="0" Units="knots" FullScaleRngMin="30" FullScaleRngMax="450" />
+          <DP Name="Voted_Pressure_Altitude" DataFormatType="FLOAT" ParameterSize="32" BitOffsetWithinDS="32" Units="ft" FullScaleRngMin="-2000" FullScaleRngMax="50000" />
+          <DP Name="Voted_Altitude_Rate" DataFormatType="FLOAT" ParameterSize="32" BitOffsetWithinDS="64" Units="ft/min" FullScaleRngMin="-20000" FullScaleRngMax="20000" />
+        </DS>
+      </A664Message>
+    </HFQueuingPort>
+  </MemberSystem>
+
+  <!-- 发动机电子控制器 左A通道 (ATA 73) -->
+  <MemberSystem Name="HF_EEC_L_CHA" ATA="73xxxx">
+    <HFQueuingPort Name="EEC_Output">
+      <A664Message Name="EEC_Thrust_Status" VLID="2" MessageSize="32" TransmissionIntervalMinimum="50">
+        <DS Name="DS1" ByteOffsetWithinMsg="0" DataSetSize="8">
+          <DP Name="Thrust_Lever_Angle" DataFormatType="UBNR" ParameterSize="16" BitOffsetWithinDS="0" Units="deg" FullScaleRngMin="0" FullScaleRngMax="120" />
+          <DP Name="N1_Speed" DataFormatType="UBNR" ParameterSize="16" BitOffsetWithinDS="16" Units="pct" FullScaleRngMin="0" FullScaleRngMax="110" />
+          <DP Name="TLA_Not_At_Idle" DataFormatType="BOOL" ParameterSize="1" BitOffsetWithinDS="32" />
+        </DS>
+      </A664Message>
+    </HFQueuingPort>
+  </MemberSystem>
+
+  <!-- 起落架控制单元 1 (ATA 32) -->
+  <MemberSystem Name="HF_LGCU1" ATA="32xxxx">
+    <HFQueuingPort Name="LGCU_Status">
+      <A664Message Name="LGCU_WOW_Status" VLID="3" MessageSize="16" TransmissionIntervalMinimum="50">
+        <DS Name="DS1" ByteOffsetWithinMsg="0" DataSetSize="4">
+          <DP Name="Weight_On_Wheels" DataFormatType="BOOL" ParameterSize="1" BitOffsetWithinDS="0" />
+          <DP Name="Brake_Pressure" DataFormatType="UBNR" ParameterSize="16" BitOffsetWithinDS="8" Units="psi" FullScaleRngMin="0" FullScaleRngMax="3000" />
+        </DS>
+      </A664Message>
+    </HFQueuingPort>
+  </MemberSystem>
+</MemberSystems>

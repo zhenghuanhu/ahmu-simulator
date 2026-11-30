@@ -42,16 +42,11 @@ async def lifespan(app: FastAPI):
     # 2. 初始化硬件接口 (Mock)
     await hardware.initialize()
 
-    # 3. 加载ICD数据 (优先从快照加载)
-    if not icd_parser.load_cache():
-        # 无快照, 生成演示ICD并解析
-        from app.config import CACHE_DIR
-        demo_path = str(CACHE_DIR / "demo_icd.json")
-        if not os.path.exists(demo_path):
-            icd_parser.generate_demo_icd(demo_path, member_count=20)
-        icd_parser.parse_icd_file(demo_path)
-    else:
+    # 3. 加载ICD数据 (优先从快照加载, 无快照则保持空态由用户手动导入)
+    if icd_parser.load_cache():
         logger.info("ICD快照加载成功, 跳过重复解析")
+    else:
+        logger.info("无 ICD 快照, 保持空态 (用户可通过 ICD 管理页导入)")
 
     # 4. 初始化共享内存
     shm_channel.initialize()

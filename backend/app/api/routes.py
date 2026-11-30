@@ -915,19 +915,13 @@ async def import_icd(file_path: str, db: Session = Depends(get_db)):
     return {"status": "ok", "result": result}
 
 
-@router.post("/icd/generate-demo")
-async def generate_demo_icd(output_path: str = "", member_count: int = 20, db: Session = Depends(get_db)):
-    """生成演示ICD文件并导入"""
-    if not output_path:
-        from app.config import CACHE_DIR
-        output_path = str(CACHE_DIR / "demo_icd.json")
-    icd_parser.generate_demo_icd(output_path, member_count)
-    result = icd_parser.parse_icd_file(output_path)
-    saved = _persist_icd_entries(db)
-    icd_parser._log("解析入库", f"已写入数据库 icd_entries 表 {saved} 条信号记录", "info")
-    result["db_saved"] = saved
-    result["import_log"] = icd_parser.import_log
-    return {"status": "ok", "file_path": output_path, "result": result}
+@router.post("/icd/clear")
+async def clear_icd(db: Session = Depends(get_db)):
+    """清除已导入 ICD 数据 (内存 + 缓存快照 + 数据库)"""
+    from app.database import ICDEntry
+    db.query(ICDEntry).delete()
+    db.commit()
+    return icd_parser.clear()
 
 
 @router.get("/icd/members")

@@ -17,7 +17,7 @@
         <el-button type="primary" @click="pickFile" :loading="importing">
           导入ICD文件
         </el-button>
-        <el-button @click="generateDemo" :loading="generating">生成演示ICD</el-button>
+        <el-button type="danger" @click="clearIcd" :disabled="!icdLoaded">清除已导入 ICD</el-button>
         <span v-if="selectedFile" class="ohms-dim" style="font-size: 12px;">
           已选: <span class="ohms-cyan">{{ selectedFile }}</span>
         </span>
@@ -99,12 +99,12 @@
               @click="onToggleAta(g.ata)"
             >
               <span class="ata-radio-dot" :class="{ 'ata-radio-dot-on': selectedAta === g.ata }"></span>
-              <span class="ata-ata">ATA {{ g.ata || '—' }}</span>
+              <span class="ata-ata">{{ g.ata ? 'ATA ' + g.ata : '未分类' }}</span>
               <span v-if="g.abbr" class="ata-abbr ohms-dim">{{ g.abbr }}</span>
             </div>
           </div>
           <div v-if="!ataList.length" class="ohms-dim" style="text-align: center; padding: 40px;">
-            暂无ICD数据, 请先导入或生成演示ICD
+            暂无ICD数据, 请先导入ICD文件
           </div>
         </div>
 
@@ -113,7 +113,7 @@
           <div class="panel-title">
             <span>消息帧列表</span>
             <span v-if="selectedGroup" class="ohms-dim" style="margin-left: 8px;">
-              ATA {{ selectedGroup.ata || '—' }}<template v-if="selectedGroup.abbr"> · {{ selectedGroup.abbr }}</template>
+              {{ selectedGroup.ata ? 'ATA ' + selectedGroup.ata : '未分类' }}<template v-if="selectedGroup.abbr"> · {{ selectedGroup.abbr }}</template>
             </span>
           </div>
           <el-table v-if="frames.length" :data="frames" size="small" style="width: 100%;" @row-click="onFrameClick">
@@ -171,11 +171,10 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const members = ref([])
 const icdLoaded = ref(false)
-const generating = ref(false)
 const importing = ref(false)
 const importResult = ref(null)
 const importLog = ref([])
@@ -272,19 +271,29 @@ const uploadFile = (file) => {
     .finally(() => { importing.value = false })
 }
 
-const generateDemo = () => {
-  generating.value = true
-  fetch(api('/api/v1/icd/generate-demo?member_count=20'), { method: 'POST' })
-    .then(r => r.json())
-    .then(data => {
-      if (data.status === 'ok') {
-        importResult.value = data.result
-        importLog.value = data.result.import_log || []
-        ElMessage.success(`演示ICD已生成并导入: ${data.result.total_messages}条消息`)
-        fetchAll()
-      }
-    })
-    .finally(() => { generating.value = false })
+const clearIcd = () => {
+  ElMessageBox.confirm(
+    '将清空当前已导入的 ICD 数据（含内存、缓存快照与数据库记录），是否继续？',
+    '清除已导入 ICD',
+    { confirmButtonText: '确认清除', cancelButtonText: '取消', type: 'warning' }
+  ).then(() => {
+    fetch(api('/api/v1/icd/clear'), { method: 'POST' })
+      .then(r => r.json())
+      .then(data => {
+        if (data.status === 'ok') {
+          ElMessage.success('已清除导入的 ICD 数据')
+          importResult.value = null
+          importLog.value = []
+          atas.value = []
+          frames.value = []
+          selectedAta.value = null
+          fetchAll()
+        } else {
+          ElMessage.error(data.message || '清除失败')
+        }
+      })
+      .catch(e => ElMessage.error('清除失败: ' + e.message))
+  }).catch(() => { /* 取消 */ })
 }
 
 const onToggleAta = (ata) => {
