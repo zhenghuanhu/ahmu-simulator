@@ -539,9 +539,20 @@ class ICDParser:
         """获取指定成员系统的模型"""
         return self.member_models.get(member_system)
 
+    @staticmethod
+    def _is_equipment(name: str) -> bool:
+        """判断成员系统是否为装备 (硬件 LRU)
+
+        XML 的 MemberSystem 分两类:
+        - 装备/硬件 LRU: Name 以 HF_ 前缀 (如 HF_FCM_1、HF_AFTBBSOV1)
+        - 应用分区/软件应用: 运行于 APR/RDCU/RSU 的 APP_*/NSM_*/RSU_*/DLC_* 等
+        成员系统数量只统计装备, 应用分区不作为独立成员系统。
+        """
+        return name.startswith("HF_")
+
     def get_all_members(self) -> list[str]:
-        """获取所有成员系统列表"""
-        return list(self.member_models.keys())
+        """获取所有装备成员系统列表 (排除应用分区)"""
+        return [m for m in self.member_models.keys() if self._is_equipment(m)]
 
     def get_ata_mapping(self) -> list[dict]:
         """
@@ -551,6 +562,8 @@ class ICDParser:
         """
         groups: dict[str, list] = {}
         for member, model in self.member_models.items():
+            if not self._is_equipment(member):
+                continue  # 应用分区不作为独立成员系统
             ata = self._member_ata.get(member, "")
             frame_count = len(model.frames)
             signal_count = sum(len(f.signals) for f in model.frames.values())

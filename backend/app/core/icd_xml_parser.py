@@ -471,7 +471,8 @@ class XmlIcdParser:
             self.errors.append("MemberSystem 缺少 Name 属性")
             return
 
-        self.total_members += 1
+        if name.startswith("HF_"):
+            self.total_members += 1  # 只统计装备 (硬件 LRU, 排除应用分区)
         model = MemberModel(name)
         # 保存成员系统 ATA 章节号 (ATA="21XXXX"/"2601"/"270000" 等 → 取前 2 位)
         ata_raw = member_elem.get("ATA", "").strip()
