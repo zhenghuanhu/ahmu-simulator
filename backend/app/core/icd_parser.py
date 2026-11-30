@@ -173,6 +173,7 @@ class ICDParser:
         self.icd_entries: list[dict] = []
         self.import_log: list[dict] = []  # 导入日志 [{step, message, level, timestamp}]
         self._is_loaded = False
+        self._member_ata: dict[str, str] = {}  # 成员系统 -> ATA 章节号 (XML 提取, 前 2 位)
 
     def _log(self, step: str, message: str, level: str = "info"):
         """记录导入日志"""
@@ -269,6 +270,7 @@ class ICDParser:
         self.icd_entries = []
         self.import_log = []
         self._is_loaded = False
+        self._member_ata = {}
 
         # 格式识别: XML (Member_System_all_sender_icd_v6_1_1.xml) -> XML 解析引擎
         ext = os.path.splitext(file_path)[1].lower()
@@ -438,6 +440,7 @@ class ICDParser:
 
         self.member_models = parsed["member_models"]
         self.icd_entries = parsed["icd_entries"]
+        self._member_ata = parsed.get("member_ata", {})
         self._is_loaded = True
 
         report = parsed["report"]
@@ -484,6 +487,7 @@ class ICDParser:
                     for m, model in self.member_models.items()
                 },
                 "icd_entries": self.icd_entries,
+                "member_ata": self._member_ata,
             }
 
             with open(ICD_CACHE_FILE, "wb") as f:
@@ -505,6 +509,14 @@ class ICDParser:
 
             self.member_models = {}
             self.icd_entries = cache_data.get("icd_entries", [])
+            self._member_ata = cache_data.get("member_ata", {})
+            # 兼容旧缓存: 无 member_ata 时从 icd_entries 的 ata 字段重建
+            if not self._member_ata:
+                self._member_ata = {
+                    e.get("member_system"): e.get("ata", "")
+                    for e in self.icd_entries
+                    if e.get("member_system") and e.get("ata")
+                }
 
             for member, frames_data in cache_data.get("member_models", {}).items():
                 model = MemberModel(member)
@@ -530,6 +542,29 @@ class ICDParser:
     def get_all_members(self) -> list[str]:
         """获取所有成员系统列表"""
         return list(self.member_models.keys())
+
+    def get_ata_mapping(self) -> list[dict]:
+        """
+        获取 ATA 章节 -> 成员系统 聚合映射 (两级树形展示用)
+        返回: [{"ata": "27", "members": [{"name": "HF_FCM_1", "frames": 12, "signals": 200}, ...]}, ...]
+        按 ATA 章节号升序; ATA 缺失的成员系统归入 ata="" (未分类, 置于末尾)
+        """
+        groups: dict[str, list] = {}
+        for member, model in self.member_models.items():
+            ata = self._member_ata.get(member, "")
+            frame_count = len(model.frames)
+            signal_count = sum(len(f.signals) for f in model.frames.values())
+            groups.setdefault(ata, []).append({
+                "name": member,
+                "frames": frame_count,
+                "signals": signal_count,
+            })
+        result = []
+        # 有 ATA 的按章节号升序, 空 ATA 放最后
+        for ata in sorted(groups.keys(), key=lambda x: (x == "", x)):
+            members = sorted(groups[ata], key=lambda m: m["name"])
+            result.append({"ata": ata, "members": members})
+        return result
 
     def get_all_frames(self, member: Optional[str] = None) -> list[dict]:
         """

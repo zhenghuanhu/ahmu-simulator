@@ -82,13 +82,43 @@
 
     <!-- 功能模型概览 -->
     <el-card style="margin-bottom: 16px;">
-      <template #header>◆ AHMU功能模型 (MemberModel) — 成员系统 → 消息帧 → 信号</template>
-      <div class="member-grid">
+      <template #header>
+        <span style="margin-right: 12px;">◆ AHMU功能模型 (MemberModel)</span>
+        <el-radio-group v-model="viewMode" size="small">
+          <el-radio-button value="ata">按 ATA 章节</el-radio-button>
+          <el-radio-button value="member">按成员系统</el-radio-button>
+        </el-radio-group>
+      </template>
+
+      <!-- 按 ATA 章节: 两级树形 (一级=ATA章节+缩写, 二级=成员系统) -->
+      <el-tree
+        v-if="viewMode === 'ata' && ataTree.length"
+        :data="ataTree"
+        :props="treeProps"
+        node-key="id"
+        default-expand-all
+        class="icd-ata-tree"
+      >
+        <template #default="{ data }">
+          <span v-if="data.type === 'ata'" class="ata-node">
+            <span class="ohms-cyan" style="font-weight: 600;">ATA {{ data.ata }}</span>
+            <span v-if="data.abbr" class="ohms-dim" style="margin-left: 6px;">{{ data.abbr }}</span>
+          </span>
+          <span v-else class="member-node" @click="filterByMember(data.name)">
+            <span class="ohms-cyan">{{ data.name }}</span>
+            <span class="ohms-dim" style="margin-left: 6px;">帧 {{ data.frames }} · 信号 {{ data.signals }}</span>
+          </span>
+        </template>
+      </el-tree>
+
+      <!-- 按成员系统: 平铺卡片 -->
+      <div v-if="viewMode === 'member'" class="member-grid">
         <div v-for="m in model" :key="m.member_system" class="member-card" @click="filterByMember(m.member_system)">
           <div class="member-name ohms-cyan">{{ m.member_system }}</div>
           <div class="member-meta ohms-dim">帧 {{ m.frame_count }} · 信号 {{ m.signal_count }}</div>
         </div>
       </div>
+
       <div v-if="!model.length" class="ohms-dim" style="text-align: center; padding: 40px;">
         暂无ICD数据, 请先导入或生成演示ICD
       </div>
@@ -121,6 +151,13 @@
           </template>
         </el-table-column>
       </el-table>
+    </el-card>
+
+    <!-- 消息帧列表空态 (未选择成员系统时不展示全量帧) -->
+    <el-card v-else>
+      <div class="ohms-dim" style="text-align: center; padding: 32px;">
+        {{ filterMember ? '该成员系统暂无消息帧' : '请选择成员系统查看消息帧' }}
+      </div>
     </el-card>
 
     <!-- 信号字典详情弹窗 -->
@@ -189,6 +226,8 @@ const frames = ref([])
 const filterMember = ref('')
 const selectedFile = ref('')
 const fileInput = ref(null)
+const viewMode = ref('ata')   // 'ata'=按 ATA 章节 | 'member'=按成员系统
+const atas = ref([])          // ATA 章节聚合: [{ata, members:[{name, frames, signals}]}]
 
 // 信号字典弹窗
 const dictVisible = ref(false)
@@ -213,6 +252,39 @@ const parseRows = computed(() => {
   }))
 })
 
+// ATA 章节 -> 参考系统缩写 (严格按用户提供清单, 一个 ATA 可对应多个缩写)
+const ATA_ABBR_MAP = {
+  21: ['AMS'], 23: ['COM'], 24: ['EPS'], 26: ['FPS'],
+  27: ['FCS', 'HLS'], 28: ['Fuel'], 29: ['HYD'],
+  30: ['IDS', 'NAI', 'WHC'], 31: ['Displays', 'FRS'],
+  32: ['LGS', 'WTBS'], 33: ['CPA'],
+  34: ['IRS', 'ISIS', 'NAV', 'FMS', 'ISS'],
+  35: ['COS', 'POS'], 38: ['WWS'], 42: ['IMA'], 45: ['OHMS'],
+  46: ['IS'], 47: ['FTIS'], 49: ['APU'], 52: ['DSS'],
+  71: ['Propulsion'], 73: ['EEC'], 77: ['EMU'], 78: ['EICU'],
+}
+
+const treeProps = { children: 'children', label: 'name' }
+
+const ataTree = computed(() => {
+  return atas.value.map(g => {
+    const abbr = (ATA_ABBR_MAP[g.ata] || []).join('/')
+    return {
+      id: 'ata-' + (g.ata || 'unassigned'),
+      type: 'ata',
+      ata: g.ata || '—',
+      abbr,
+      children: g.members.map(m => ({
+        id: 'member-' + m.name,
+        type: 'member',
+        name: m.name,
+        frames: m.frames,
+        signals: m.signals,
+      })),
+    }
+  })
+})
+
 const api = (path) => {
   const port = window.location.port === '5173' ? '8443' : window.location.port
   return `http://${window.location.hostname}:${port}${path}`
@@ -232,8 +304,8 @@ const fetchAll = () => {
   fetch(api('/api/v1/icd/model')).then(r => r.json()).then(data => {
     model.value = data.model || []
   })
-  fetch(api('/api/v1/icd/frames')).then(r => r.json()).then(data => {
-    frames.value = data.frames || []
+  fetch(api('/api/v1/icd/atas')).then(r => r.json()).then(data => {
+    atas.value = data.atas || []
   })
   fetch(api('/api/v1/icd/log')).then(r => r.json()).then(data => {
     importLog.value = data.import_log || []
@@ -296,9 +368,7 @@ const filterByMember = (m) => {
 
 const clearFilter = () => {
   filterMember.value = ''
-  fetch(api('/api/v1/icd/frames')).then(r => r.json()).then(data => {
-    frames.value = data.frames || []
-  })
+  frames.value = []
 }
 
 const onFrameClick = (row) => {
@@ -346,6 +416,28 @@ onMounted(() => {
 .stat-item {
   text-align: center;
   padding: 8px;
+}
+
+.icd-ata-tree {
+  background: transparent;
+  --el-tree-node-hover-bg-color: rgba(0, 212, 255, 0.08);
+}
+.icd-ata-tree :deep(.el-tree-node__content) {
+  background: transparent;
+  height: 32px;
+}
+.icd-ata-tree :deep(.el-tree-node__expand-icon) {
+  color: #00d4ff;
+}
+.ata-node {
+  font-size: 13px;
+}
+.member-node {
+  font-size: 13px;
+  cursor: pointer;
+}
+.member-node:hover .ohms-cyan {
+  text-decoration: underline;
 }
 
 .member-grid {

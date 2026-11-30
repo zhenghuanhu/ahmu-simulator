@@ -533,6 +533,7 @@ class XmlIcdParser:
             "status": "ok",
             "member_models": self.member_models,
             "icd_entries": self.icd_entries,
+            "member_ata": self._member_ata,
             "report": self._build_report(),
         }
 

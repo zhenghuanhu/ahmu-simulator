@@ -936,6 +936,12 @@ async def get_icd_members():
     return {"members": icd_parser.get_all_members(), "is_loaded": icd_parser.is_loaded}
 
 
+@router.get("/icd/atas")
+async def get_icd_atas():
+    """获取 ATA 章节 -> 成员系统 聚合映射 (两级树形展示用)"""
+    return {"atas": icd_parser.get_ata_mapping(), "is_loaded": icd_parser.is_loaded}
+
+
 @router.get("/icd/frames")
 async def get_icd_frames(member: Optional[str] = None):
     """获取消息帧列表 (功能模型摘要)"""
