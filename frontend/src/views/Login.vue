@@ -78,7 +78,7 @@ const handleLogin = async () => {
     if (data.status === 'ok') {
       localStorage.setItem('ahmu_token', data.token)
       localStorage.setItem('ahmu_user', data.user)
-      ElMessage.success('Login successful')
+      ElMessage.success('Login successful', { duration: 1000 })
       router.push('/dashboard')
     } else {
       ElMessage.error(data.message || 'Login failed')
