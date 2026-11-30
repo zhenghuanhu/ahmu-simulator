@@ -83,80 +83,62 @@
     <!-- 功能模型概览 -->
     <el-card style="margin-bottom: 16px;">
       <template #header>
-        <span style="margin-right: 12px;">◆ AHMU功能模型 (MemberModel)</span>
-        <el-radio-group v-model="viewMode" size="small">
-          <el-radio-button value="ata">按 ATA 章节</el-radio-button>
-          <el-radio-button value="member">按成员系统</el-radio-button>
-        </el-radio-group>
+        <span>◆ AHMU功能模型 (MemberModel)</span>
       </template>
 
-      <!-- 按 ATA 章节: 两级树形 (一级=ATA章节+缩写, 二级=成员系统) -->
-      <el-tree
-        v-if="viewMode === 'ata' && ataTree.length"
-        :data="ataTree"
-        :props="treeProps"
-        node-key="id"
-        default-expand-all
-        class="icd-ata-tree"
-      >
-        <template #default="{ data }">
-          <span v-if="data.type === 'ata'" class="ata-node">
-            <span class="ohms-cyan" style="font-weight: 600;">ATA {{ data.ata }}</span>
-            <span v-if="data.abbr" class="ohms-dim" style="margin-left: 6px;">{{ data.abbr }}</span>
-          </span>
-          <span v-else class="member-node" @click="filterByMember(data.name)">
-            <span class="ohms-cyan">{{ data.name }}</span>
-            <span class="ohms-dim" style="margin-left: 6px;">帧 {{ data.frames }} · 信号 {{ data.signals }}</span>
-          </span>
-        </template>
-      </el-tree>
-
-      <!-- 按成员系统: 平铺卡片 -->
-      <div v-if="viewMode === 'member'" class="member-grid">
-        <div v-for="m in model" :key="m.member_system" class="member-card" @click="filterByMember(m.member_system)">
-          <div class="member-name ohms-cyan">{{ m.member_system }}</div>
-          <div class="member-meta ohms-dim">帧 {{ m.frame_count }} · 信号 {{ m.signal_count }}</div>
+      <div class="icd-split-layout">
+        <!-- 左侧 ATA 章节单选列表 -->
+        <div class="ata-list-panel">
+          <div class="panel-title ohms-dim">ATA 章节</div>
+          <div class="ata-list">
+            <div
+              v-for="g in ataList"
+              :key="g.id"
+              class="ata-item"
+              :class="{ 'ata-item-selected': selectedAta === g.ata }"
+              @click="onToggleAta(g.ata)"
+            >
+              <span class="ata-radio-dot" :class="{ 'ata-radio-dot-on': selectedAta === g.ata }"></span>
+              <span class="ata-ata">ATA {{ g.ata || '—' }}</span>
+              <span v-if="g.abbr" class="ata-abbr ohms-dim">{{ g.abbr }}</span>
+            </div>
+          </div>
+          <div v-if="!ataList.length" class="ohms-dim" style="text-align: center; padding: 40px;">
+            暂无ICD数据, 请先导入或生成演示ICD
+          </div>
         </div>
-      </div>
 
-      <div v-if="!model.length" class="ohms-dim" style="text-align: center; padding: 40px;">
-        暂无ICD数据, 请先导入或生成演示ICD
-      </div>
-    </el-card>
-
-    <!-- 消息帧列表 -->
-    <el-card v-if="frames.length">
-      <template #header>
-        ◆ 消息帧列表
-        <el-tag v-if="filterMember" size="small" closable @close="clearFilter" style="margin-left: 8px;">
-          {{ filterMember }}
-        </el-tag>
-      </template>
-      <el-table :data="frames" size="small" style="width: 100%;" @row-click="onFrameClick">
-        <el-table-column prop="message_id" label="消息帧标识" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="member_system" label="成员系统" min-width="130" show-overflow-tooltip />
-        <el-table-column prop="protocol" label="协议" width="70" />
-        <el-table-column label="协议标识" width="95">
-          <template #default="{ row }">
-            <span v-if="row.protocol === 'A429'">Label {{ row.label_id }}</span>
-            <span v-else-if="row.protocol === 'A825'">CAN 0x{{ (row.can_id || 0).toString(16).toUpperCase() }}</span>
-            <span v-else-if="row.protocol === 'A664'">VL {{ row.vl_id }}</span>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="signal_count" label="信号数" width="70" />
-        <el-table-column label="操作" width="88" fixed="right">
-          <template #default="{ row }">
-            <el-button size="small" text type="primary" @click.stop="onFrameClick(row)">信号字典</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
-
-    <!-- 消息帧列表空态 (未选择成员系统时不展示全量帧) -->
-    <el-card v-else>
-      <div class="ohms-dim" style="text-align: center; padding: 32px;">
-        {{ filterMember ? '该成员系统暂无消息帧' : '请选择成员系统查看消息帧' }}
+        <!-- 右侧消息帧展示区 -->
+        <div class="frame-panel">
+          <div class="panel-title">
+            <span>消息帧列表</span>
+            <span v-if="selectedGroup" class="ohms-dim" style="margin-left: 8px;">
+              ATA {{ selectedGroup.ata || '—' }}<template v-if="selectedGroup.abbr"> · {{ selectedGroup.abbr }}</template>
+            </span>
+          </div>
+          <el-table v-if="frames.length" :data="frames" size="small" style="width: 100%;" @row-click="onFrameClick">
+            <el-table-column prop="message_id" label="消息帧标识" min-width="200" show-overflow-tooltip />
+            <el-table-column prop="member_system" label="成员系统" min-width="130" show-overflow-tooltip />
+            <el-table-column prop="protocol" label="协议" width="70" />
+            <el-table-column label="协议标识" width="95">
+              <template #default="{ row }">
+                <span v-if="row.protocol === 'A429'">Label {{ row.label_id }}</span>
+                <span v-else-if="row.protocol === 'A825'">CAN 0x{{ (row.can_id || 0).toString(16).toUpperCase() }}</span>
+                <span v-else-if="row.protocol === 'A664'">VL {{ row.vl_id }}</span>
+                <span v-else>-</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="signal_count" label="信号数" width="70" />
+            <el-table-column label="操作" width="88" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" text type="primary" @click.stop="onFrameClick(row)">信号字典</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div v-else class="ohms-dim" style="text-align: center; padding: 32px;">
+            该 ATA 章节暂无消息帧
+          </div>
+        </div>
       </div>
     </el-card>
 
@@ -184,30 +166,6 @@
         </el-table-column>
       </el-table>
     </el-dialog>
-
-    <!-- parse_any 解析演示 -->
-    <el-card v-if="icdLoaded" style="margin-top: 16px;">
-      <template #header>◆ parse_any 解析演示 (ICD变更自动适配, 业务脚本无需修改)</template>
-      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-        <el-select v-model="parseMember" placeholder="成员系统" size="small" style="width: 160px;" @change="loadParseFrames">
-          <el-option v-for="m in members" :key="m" :label="m" :value="m" />
-        </el-select>
-        <el-select v-model="parseFrame" placeholder="消息帧" size="small" style="width: 180px;">
-          <el-option v-for="f in parseFrames" :key="f" :label="f" :value="f" />
-        </el-select>
-        <el-input v-model="parseHex" placeholder="原始数据 hex (如 001F) " size="small" style="width: 200px;" />
-        <el-button type="primary" size="small" @click="runParse" :loading="parsing">解析</el-button>
-      </div>
-      <div v-if="parseResult" style="margin-top: 12px;">
-        <div v-if="parseResult.error" class="ohms-red">{{ parseResult.error }}</div>
-        <el-table v-else :data="parseRows" size="small" style="width: 100%;">
-          <el-table-column prop="name" label="信号" width="150" />
-          <el-table-column prop="value" label="值" width="150" />
-          <el-table-column prop="unit" label="单位" width="90" />
-          <el-table-column prop="validity" label="有效性" width="110" />
-        </el-table>
-      </div>
-    </el-card>
   </div>
 </template>
 
@@ -221,36 +179,15 @@ const generating = ref(false)
 const importing = ref(false)
 const importResult = ref(null)
 const importLog = ref([])
-const model = ref([])
 const frames = ref([])
-const filterMember = ref('')
 const selectedFile = ref('')
 const fileInput = ref(null)
-const viewMode = ref('ata')   // 'ata'=按 ATA 章节 | 'member'=按成员系统
 const atas = ref([])          // ATA 章节聚合: [{ata, members:[{name, frames, signals}]}]
 
 // 信号字典弹窗
 const dictVisible = ref(false)
 const dictFrame = ref(null)
 const dictSignals = ref([])
-
-// parse 演示
-const parseMember = ref('')
-const parseFrame = ref('')
-const parseHex = ref('')
-const parseFrames = ref([])
-const parseResult = ref(null)
-const parsing = ref(false)
-
-const parseRows = computed(() => {
-  if (!parseResult.value || !parseResult.value.parsed) return []
-  return Object.entries(parseResult.value.parsed).map(([name, v]) => ({
-    name,
-    value: v.value,
-    unit: v.unit,
-    validity: v.validity,
-  }))
-})
 
 // ATA 章节 -> 参考系统缩写 (严格按用户提供清单, 一个 ATA 可对应多个缩写)
 const ATA_ABBR_MAP = {
@@ -264,25 +201,19 @@ const ATA_ABBR_MAP = {
   71: ['Propulsion'], 73: ['EEC'], 77: ['EMU'], 78: ['EICU'],
 }
 
-const treeProps = { children: 'children', label: 'name' }
+// ATA 章节单选列表 (左侧展示, 按 ATA 升序)
+const ataList = computed(() => {
+  return atas.value.map(g => ({
+    id: 'ata-' + (g.ata || 'unassigned'),
+    ata: g.ata,
+    abbr: (ATA_ABBR_MAP[g.ata] || []).join('/'),
+  }))
+})
 
-const ataTree = computed(() => {
-  return atas.value.map(g => {
-    const abbr = (ATA_ABBR_MAP[g.ata] || []).join('/')
-    return {
-      id: 'ata-' + (g.ata || 'unassigned'),
-      type: 'ata',
-      ata: g.ata || '—',
-      abbr,
-      children: g.members.map(m => ({
-        id: 'member-' + m.name,
-        type: 'member',
-        name: m.name,
-        frames: m.frames,
-        signals: m.signals,
-      })),
-    }
-  })
+// 当前选中的 ATA 章节 (null=未选中; ''=未分类章节)
+const selectedAta = ref(null)
+const selectedGroup = computed(() => {
+  return ataList.value.find(g => g.ata === selectedAta.value) || null
 })
 
 const api = (path) => {
@@ -300,9 +231,6 @@ const fetchAll = () => {
   fetch(api('/api/v1/icd/members')).then(r => r.json()).then(data => {
     members.value = data.members || []
     icdLoaded.value = data.is_loaded
-  })
-  fetch(api('/api/v1/icd/model')).then(r => r.json()).then(data => {
-    model.value = data.model || []
   })
   fetch(api('/api/v1/icd/atas')).then(r => r.json()).then(data => {
     atas.value = data.atas || []
@@ -359,16 +287,18 @@ const generateDemo = () => {
     .finally(() => { generating.value = false })
 }
 
-const filterByMember = (m) => {
-  filterMember.value = m
-  fetch(api(`/api/v1/icd/frames?member=${encodeURIComponent(m)}`)).then(r => r.json()).then(data => {
-    frames.value = data.frames || []
-  })
-}
-
-const clearFilter = () => {
-  filterMember.value = ''
-  frames.value = []
+const onToggleAta = (ata) => {
+  if (selectedAta.value === ata) {
+    // 再次点击已选章节 -> 取消选中
+    selectedAta.value = null
+    frames.value = []
+  } else {
+    // 选中该章节 (单值状态, 自动取消其他章节)
+    selectedAta.value = ata
+    fetch(api(`/api/v1/icd/frames?ata=${encodeURIComponent(ata ?? '')}`)).then(r => r.json()).then(data => {
+      frames.value = data.frames || []
+    })
+  }
 }
 
 const onFrameClick = (row) => {
@@ -385,28 +315,6 @@ const onFrameClick = (row) => {
     })
 }
 
-const loadParseFrames = () => {
-  const m = model.value.find(x => x.member_system === parseMember.value)
-  parseFrames.value = m ? m.frames : []
-  parseFrame.value = ''
-}
-
-const runParse = () => {
-  if (!parseMember.value || !parseFrame.value || !parseHex.value) {
-    ElMessage.warning('请选择成员系统、消息帧并输入 hex 数据')
-    return
-  }
-  parsing.value = true
-  fetch(api('/api/v1/icd/parse-demo'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ member_system: parseMember.value, frame_name: parseFrame.value, raw_hex: parseHex.value }),
-  })
-    .then(r => r.json())
-    .then(data => { parseResult.value = data })
-    .finally(() => { parsing.value = false })
-}
-
 onMounted(() => {
   fetchAll()
 })
@@ -418,56 +326,90 @@ onMounted(() => {
   padding: 8px;
 }
 
-.icd-ata-tree {
-  background: transparent;
-  --el-tree-node-hover-bg-color: rgba(0, 212, 255, 0.08);
+.icd-split-layout {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
 }
-.icd-ata-tree :deep(.el-tree-node__content) {
-  background: transparent;
-  height: 32px;
-}
-.icd-ata-tree :deep(.el-tree-node__expand-icon) {
-  color: #00d4ff;
-}
-.ata-node {
-  font-size: 13px;
-}
-.member-node {
-  font-size: 13px;
-  cursor: pointer;
-}
-.member-node:hover .ohms-cyan {
-  text-decoration: underline;
-}
-
-.member-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 8px;
-}
-
-.member-card {
-  background: #0a0a0a;
+.ata-list-panel {
+  width: 250px;
+  flex-shrink: 0;
   border: 1px solid #222;
-  padding: 10px;
-  text-align: center;
   border-radius: 4px;
-  cursor: pointer;
-  transition: border-color 0.2s;
+  padding: 12px;
 }
-
-.member-card:hover {
+.frame-panel {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #222;
+  border-radius: 4px;
+  padding: 12px;
+}
+.panel-title {
+  font-size: 12px;
+  color: #888;
+  margin-bottom: 10px;
+}
+.ata-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ata-item {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+.ata-ata {
+  flex-shrink: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ohms-text);
+}
+.ata-abbr {
+  font-size: 11px;
+  margin-left: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ata-item:hover {
+  background: rgba(0, 212, 255, 0.06);
+}
+.ata-item-selected {
+  background: rgba(0, 212, 255, 0.12);
   border-color: #00d4ff;
 }
-
-.member-name {
-  font-size: 13px;
-  font-weight: bold;
+.ata-radio-dot {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid #5f5f68;
+  border-radius: 50%;
+  margin-right: 8px;
+  flex-shrink: 0;
+  position: relative;
+  box-sizing: border-box;
 }
-
-.member-meta {
-  font-size: 11px;
-  margin-top: 4px;
+.ata-radio-dot-on {
+  border-color: #00d4ff;
+}
+.ata-radio-dot-on::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00d4ff;
 }
 
 .log-list {
@@ -507,9 +449,6 @@ onMounted(() => {
 @media (max-width: 768px) {
   .stat-item .ohms-value {
     font-size: 18px;
-  }
-  .member-grid {
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   }
 }
 </style>

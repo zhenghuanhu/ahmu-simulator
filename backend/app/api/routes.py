@@ -943,9 +943,9 @@ async def get_icd_atas():
 
 
 @router.get("/icd/frames")
-async def get_icd_frames(member: Optional[str] = None):
+async def get_icd_frames(member: Optional[str] = None, ata: Optional[str] = None):
     """获取消息帧列表 (功能模型摘要)"""
-    frames = icd_parser.get_all_frames(member)
+    frames = icd_parser.get_all_frames(member, ata)
     return {"total": len(frames), "frames": frames}
 
 
@@ -981,15 +981,6 @@ async def get_icd_model():
 async def get_icd_import_log():
     """获取最近一次ICD导入日志"""
     return {"import_log": icd_parser.import_log}
-
-
-@router.post("/icd/parse-demo")
-async def icd_parse_demo(req: dict):
-    """parse_any 解析演示: hex -> 信号字典"""
-    member = req.get("member_system", "")
-    frame_name = req.get("frame_name", "")
-    raw_hex = req.get("raw_hex", "")
-    return icd_parser.parse_demo(member, frame_name, raw_hex)
 
 
 # ==================== ACARS ====================

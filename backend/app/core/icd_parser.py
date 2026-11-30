@@ -566,13 +566,20 @@ class ICDParser:
             result.append({"ata": ata, "members": members})
         return result
 
-    def get_all_frames(self, member: Optional[str] = None) -> list[dict]:
+    def get_all_frames(self, member: Optional[str] = None,
+                       ata: Optional[str] = None) -> list[dict]:
         """
         获取消息帧列表 (摘要)
         供前端展示功能模型: 消息帧标识 + 协议 + 信号数
+        支持按成员系统(member)或按 ATA 章节(ata)过滤
         """
         frames = []
-        members = [member] if member else self.member_models.keys()
+        if member:
+            members = [member]
+        elif ata is not None:
+            members = [m for m, a in self._member_ata.items() if a == ata]
+        else:
+            members = self.member_models.keys()
         for m in members:
             model = self.member_models.get(m)
             if not model:
@@ -642,27 +649,6 @@ class ICDParser:
             "msg_data_protocol_type": frame.msg_data_protocol_type,
             "port_name": frame.port_name,
             "signals": signals,
-        }
-
-    def parse_demo(self, member_system: str, frame_name: str, raw_hex: str) -> dict:
-        """
-        parse_any 解析演示: 将 hex 原始数据解析为信号字典
-        ICD变更后 parse_any 自动适配新定义, 业务脚本无需修改
-        """
-        model = self.member_models.get(member_system)
-        if not model:
-            return {"error": f"成员系统不存在: {member_system}"}
-        try:
-            raw = bytes.fromhex(raw_hex.replace(" ", "").replace("0x", ""))
-        except ValueError:
-            return {"error": f"非法 hex 数据: {raw_hex}"}
-        frame = model.frames.get(frame_name)
-        if not frame:
-            return {"error": f"未知消息帧: {frame_name}"}
-        return {
-            "message_id": frame.message_id,
-            "frame_name": frame_name,
-            "parsed": frame.parse_any(raw),
         }
 
     def get_signal_entries(self) -> list[dict]:
