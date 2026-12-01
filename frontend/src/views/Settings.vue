@@ -197,6 +197,105 @@
           </el-button>
           <span v-if="switchResult" class="ohms-green" style="font-size: 12px;">{{ switchResult }}</span>
         </div>
+
+        <div class="st-field">
+          <span class="st-field-label">连接状态</span>
+          <span class="status-dot" :class="wsConnected ? 'green' : 'red'"></span>
+          <span class="st-field-value">{{ wsConnected ? 'LIVE' : 'OFFLINE' }}</span>
+          <span class="st-field-label" style="margin-left: 24px; min-width: auto;">当前用户</span>
+          <span class="st-field-value">{{ currentUser }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 信号模拟调试 -->
+    <div class="ohms-panel st-section">
+      <div class="st-section-header">
+        <span class="ohms-title" style="font-size: 13px;">SIGNAL SIMULATION / 信号模拟调试</span>
+      </div>
+      <div class="st-section-body">
+        <div class="st-desc">
+          模拟 RDCU → ARINC664 离散量消息（维护开关 / 轮载 WOW / 校准空速），用于触发与测试维护模式进入条件。
+        </div>
+
+        <!-- 维护开关 -->
+        <div class="st-field">
+          <span class="st-field-label">维护开关</span>
+          <div class="sim-switch">
+            <button
+              v-for="opt in switchOptions"
+              :key="opt.value"
+              class="sim-opt"
+              :class="{ active: currentSwitch === opt.value }"
+              @click="setSignals({ maintenance_switch: opt.value })"
+            >{{ opt.label }}</button>
+          </div>
+        </div>
+
+        <!-- 空/地 (轮载) -->
+        <div class="st-field">
+          <span class="st-field-label">轮载 WOW</span>
+          <div class="sim-switch">
+            <button class="sim-opt" :class="{ active: currentWow === true }" @click="setSignals({ All_Gear_WOW: true })">GROUND</button>
+            <button class="sim-opt" :class="{ active: currentWow === false }" @click="setSignals({ All_Gear_WOW: false })">AIR</button>
+          </div>
+        </div>
+
+        <!-- 空速 -->
+        <div class="st-field">
+          <span class="st-field-label">校准空速</span>
+          <div class="sim-airspeed">
+            <input v-model.number="airspeedInput" type="number" min="0" max="600" class="sim-input" @keyup.enter="applyAirspeed" />
+            <button class="sim-opt" @click="applyAirspeed">SET</button>
+            <span class="st-field-hint">&lt;80 维护条件 / &gt;80 正常条件</span>
+          </div>
+        </div>
+
+        <!-- 条件状态 -->
+        <div class="st-field">
+          <span class="st-field-label">维护条件</span>
+          <div class="sim-conditions">
+            <div class="cond-row" v-for="(label, key) in maintCondLabels" :key="key">
+              <span class="cond-name">{{ label }}</span>
+              <span class="cond-val" :class="modeInfo.conditions?.maintenance?.[key] ? 'ok' : 'no'">
+                {{ modeInfo.conditions?.maintenance?.[key] ? 'MET' : 'NOT MET' }}
+              </span>
+            </div>
+            <div class="cond-row">
+              <span class="cond-name">HOLD TIMER (30s)</span>
+              <span class="cond-val" :class="holding ? 'warn' : 'no'">
+                {{ holding ? `${modeInfo.hold_elapsed.toFixed(0)}s / 30s` : 'IDLE' }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 测试预设 -->
+        <div class="st-field">
+          <span class="st-field-label">测试预设</span>
+          <div class="sim-presets">
+            <button class="sim-preset" @click="preset('maintenance')">
+              MAINT COND<br /><small>GT + GND + 70k</small>
+            </button>
+            <button class="sim-preset" @click="preset('boundary')">
+              BOUNDARY<br /><small>DL + GND + 80k</small>
+            </button>
+            <button class="sim-preset" @click="preset('normal')">
+              NORMAL COND<br /><small>NORM + AIR + 90k</small>
+            </button>
+          </div>
+        </div>
+
+        <!-- 当前信号摘要 -->
+        <div class="st-field">
+          <span class="st-field-label">当前信号</span>
+          <div class="sim-summary">
+            <div class="sig-line">Switch: <b>{{ switchLabel }}</b></div>
+            <div class="sig-line">WOW: <b>{{ currentWow ? 'GROUND' : 'AIR' }}</b></div>
+            <div class="sig-line">Airspeed: <b>{{ currentAirspeed }} kts</b></div>
+            <div class="sig-line">Mode: <b :class="systemMode === 'maintenance' ? 'txt-yellow' : 'txt-green'">{{ systemMode.toUpperCase() }}</b></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -207,10 +306,13 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useLabelMode, LABEL_MODE_OPTIONS } from '../composables/useUiConfig'
 import { useWebSocket } from '../composables/useWebSocket'
+import { systemMode, setSystemMode } from '../composables/useSystemMode'
 
-const { on } = useWebSocket()
+const { on, connected: wsConnected } = useWebSocket()
 
 const { labelMode, setLabelMode, formatLabel } = useLabelMode()
+
+const currentUser = ref(sessionStorage.getItem('ahmu_user') || 'TEST')
 
 const mode = ref(labelMode.value)
 
@@ -432,6 +534,8 @@ const modeInfo = ref({
   hold_remaining: 0,
   hold_elapsed: 0,
   hold_duration: 30,
+  conditions: null,
+  signals: null,
 })
 const switchingMode = ref(false)
 const switchResult = ref('')
@@ -458,8 +562,69 @@ const fetchModeInfo = () => {
       modeInfo.value.hold_remaining = data.hold_remaining ?? 0
       modeInfo.value.hold_elapsed = data.hold_elapsed ?? 0
       modeInfo.value.hold_duration = data.hold_duration ?? 30
+      modeInfo.value.conditions = data.conditions
+      modeInfo.value.signals = data.signals
+      setSystemMode(data.mode)
+      airspeedInput.value = data.signals?.Voted_Calibrated_Airspeed ?? 0
     })
     .catch(() => { /* 忽略 */ })
+}
+
+// ==================== 信号模拟调试 ====================
+
+const airspeedInput = ref(0)
+
+const switchOptions = [
+  { value: 'normal', label: 'NORMAL' },
+  { value: 'ground_test', label: 'GROUND TEST' },
+  { value: 'data_load', label: 'DATA LOAD' },
+]
+
+const maintCondLabels = {
+  wow_is_ground: 'AIR/GND = GROUND (WOW=True)',
+  airspeed_below_80: 'AIRSPEED < 80 kts',
+  switch_in_test_position: 'SWITCH = GT / DL',
+}
+
+// 当前信号值 (来自后端)
+const currentSwitch = computed(() => modeInfo.value.signals?.maintenance_switch || 'normal')
+const currentWow = computed(() => modeInfo.value.signals?.All_Gear_WOW !== false)
+const currentAirspeed = computed(() => modeInfo.value.signals?.Voted_Calibrated_Airspeed ?? 0)
+const switchLabel = computed(() =>
+  ({ normal: 'NORMAL', ground_test: 'GROUND TEST', data_load: 'DATA LOAD' })[currentSwitch.value] || currentSwitch.value)
+const holding = computed(() => modeInfo.value.hold_elapsed > 0 && modeInfo.value.hold_remaining > 0)
+
+const setSignals = async (payload) => {
+  try {
+    await fetch(api('/api/v1/system/signals'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    fetchModeInfo()
+  } catch (e) {
+    console.error('信号设置失败:', e)
+  }
+}
+
+const applyAirspeed = () => {
+  if (airspeedInput.value === null || isNaN(airspeedInput.value)) return
+  setSignals({ Voted_Calibrated_Airspeed: airspeedInput.value })
+}
+
+const preset = (name) => {
+  const presets = {
+    // 维护模式条件: 地 + 空速70 + 开关=地面测试, 持续30s进入维护模式
+    maintenance: { Switch_Ground_Test: true, All_Gear_WOW: true, Voted_Calibrated_Airspeed: 70 },
+    // 边界测试: 空速=80 不满足"低于80", 不进入维护模式
+    boundary: { Switch_Data_Load: true, All_Gear_WOW: true, Voted_Calibrated_Airspeed: 80 },
+    // 正常模式条件: 空 + 空速90 + 开关=正常
+    normal: { Switch_Normal: true, All_Gear_WOW: false, Voted_Calibrated_Airspeed: 90 },
+  }
+  if (presets[name]) {
+    setSignals(presets[name])
+    airspeedInput.value = presets[name].Voted_Calibrated_Airspeed
+  }
 }
 
 const forceMode = (target) => {
@@ -603,5 +768,137 @@ onMounted(() => {
 .st-divider {
   border-top: 1px solid #333;
   margin: 4px 0;
+}
+
+/* ---------- 信号模拟调试 ---------- */
+.sim-switch {
+  display: flex;
+  gap: 4px;
+}
+
+.sim-opt {
+  background: #333333;
+  color: #ffffff;
+  border: 1px solid #666666;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-family: 'Consolas', 'Courier New', monospace;
+  cursor: pointer;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+  text-transform: uppercase;
+}
+
+.sim-opt:hover {
+  background: #555555;
+}
+
+.sim-opt.active {
+  background: #0088aa;
+  color: #ffffff;
+  border-color: #00ccff;
+}
+
+.sim-airspeed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sim-input {
+  background: #000000;
+  border: 1px solid #666666;
+  color: #00ff00;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 13px;
+  padding: 5px 8px;
+  width: 90px;
+}
+
+.sim-input:focus {
+  outline: none;
+  border-color: #00ccff;
+}
+
+.sim-conditions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 320px;
+}
+
+.cond-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 11px;
+  font-family: 'Consolas', 'Courier New', monospace;
+}
+
+.cond-name {
+  color: #bbbbbb;
+}
+
+.cond-val.ok {
+  color: #00ff00;
+  font-weight: bold;
+}
+
+.cond-val.no {
+  color: #666666;
+}
+
+.cond-val.warn {
+  color: #ffff00;
+  font-weight: bold;
+}
+
+.sim-presets {
+  display: flex;
+  gap: 6px;
+}
+
+.sim-preset {
+  background: #222200;
+  color: #ffff00;
+  border: 1px solid #888800;
+  padding: 6px 10px;
+  font-size: 10px;
+  font-family: 'Consolas', 'Courier New', monospace;
+  cursor: pointer;
+  text-align: center;
+  line-height: 1.4;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+.sim-preset:hover {
+  background: #444400;
+}
+
+.sim-preset small {
+  color: #aaaa00;
+}
+
+.sim-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sim-summary .sig-line {
+  color: #bbbbbb;
+  font-size: 11px;
+  font-family: 'Consolas', 'Courier New', monospace;
+}
+
+.sim-summary b {
+  color: #ffffff;
+}
+
+.txt-green {
+  color: #00ff00;
+}
+
+.txt-yellow {
+  color: #ffff00;
 }
 </style>
