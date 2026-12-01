@@ -53,7 +53,8 @@
                 v-for="p in availableParams"
                 :key="p.name"
                 :label="p.name"
-                class="pm-check-item"
+                class="pm-check-item pm-check-select"
+                :class="{ 'pm-check-added': selectedParams.includes(p.name) }"
               >
                 {{ p.name }}
               </el-checkbox>
@@ -589,6 +590,27 @@ onUnmounted(() => {
 .pm-check-item :deep(.el-checkbox__label) {
   font-size: var(--pm-fs-body);
   white-space: normal;
+  color: #ffffff;  /* 默认白色 */
+}
+
+/* 勾选后字体变青色 (中列 + Selected 列统一) */
+.pm-check-item.is-checked :deep(.el-checkbox__label) {
+  color: #00d4ff;
+}
+
+/* 中列(Select Parameters to View)已添加到 Selected 变灰 (优先级最高) */
+.pm-check-select.pm-check-added :deep(.el-checkbox__label),
+.pm-check-select.pm-check-added.is-checked :deep(.el-checkbox__label) {
+  color: #888888;
+}
+
+/* 复选框选中态: 勾选框填充 + 边框统一青色, 勾选标记(对勾)白色 */
+.pm-check-group :deep(.el-checkbox__input.is-checked .el-checkbox__inner) {
+  background-color: #00d4ff;
+  border-color: #00d4ff;
+}
+.pm-check-group :deep(.el-checkbox__input.is-checked .el-checkbox__inner::after) {
+  border-color: #ffffff;
 }
 
 /* 底部按钮 */
