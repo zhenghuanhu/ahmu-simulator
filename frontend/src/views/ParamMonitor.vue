@@ -2,7 +2,7 @@
   <div class="pm-container">
     <!-- 顶部工具栏 -->
     <div class="ohms-panel pm-toolbar">
-      <span class="ohms-title" style="font-size: var(--pm-fs-title);">PARAMETER MONITORING / 参数监控</span>
+      <span class="ohms-title" style="font-size: var(--pm-fs-title);">PARAMETER DISPLAY / 参数显示</span>
       <span class="ohms-dim" style="margin-left: 12px; font-size: var(--pm-fs-body);">{{ paramList.length }} 个参数</span>
     </div>
 

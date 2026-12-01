@@ -1,28 +1,30 @@
 <template>
   <div class="ohms-layout">
-    <!-- 顶部导航 - 两排斜角标签 -->
+    <!-- 顶部导航 - 一级菜单 + 动态二级菜单 -->
     <div class="top-nav">
+      <!-- 第一层: 一级菜单 (固定 5 个) -->
       <div class="nav-row nav-row-main">
         <!-- 恒定渲染 <a>: 不用 <component :is> 在 router-link/span 间切换,
              该写法在模式切换(component↔element 类型变化)时会导致 Vue patch 丢失节点,
              泄漏裸文本节点(表现为标签重复/黑底白字窄条) -->
         <a
-          v-for="item in mainTabs"
-          :key="item.path"
-          :href="isTabAllowed(item.path) ? item.path : undefined"
+          v-for="item in mainMenus"
+          :key="item.key"
+          href="#"
           class="nav-tab"
-          :class="{ active: isTabAllowed(item.path) && route.path === item.path, disabled: !isTabAllowed(item.path) }"
-          :title="!isTabAllowed(item.path) ? tabLockReason(item.path) : ''"
-          :aria-disabled="!isTabAllowed(item.path)"
-          @click.prevent="onTabClick(item.path)"
+          :class="{ active: isMainActive(item.key), disabled: !isMainMenuAllowed(item.key) }"
+          :title="!isMainMenuAllowed(item.key) ? mainLockReason() : ''"
+          :aria-disabled="!isMainMenuAllowed(item.key)"
+          @click.prevent="onMainClick(item.key)"
         >
           <span class="nav-tab-en">{{ labelMode === 'zh' ? item.title : item.label }}</span>
           <span v-if="labelMode === 'bilingual'" class="nav-tab-zh">{{ item.title }}</span>
         </a>
       </div>
+      <!-- 第二层: 当前一级菜单对应的二级菜单 -->
       <div class="nav-row nav-row-sub">
         <a
-          v-for="item in subTabs"
+          v-for="item in currentSubMenus"
           :key="item.path"
           :href="isTabAllowed(item.path) ? item.path : undefined"
           class="nav-tab"
@@ -45,7 +47,7 @@
 </template>
 
 <script setup>
-import { watch, onMounted, onUnmounted } from 'vue'
+import { computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWebSocket } from '../composables/useWebSocket'
 import { systemMode, setSystemMode, isPathAllowed, fallbackPath, fetchSystemMode } from '../composables/useSystemMode'
@@ -56,43 +58,88 @@ const router = useRouter()
 const { on } = useWebSocket()
 const { labelMode } = useLabelMode()
 
-const mainTabs = [
-  { path: '/dashboard', label: 'CENTRAL MAINTENANCE', title: '系统总览' },
-  { path: '/params', label: 'PARAMETER MONITORING', title: '参数监控' },
-  { path: '/settings', label: 'SETTINGS', title: '配置' },
-  { path: '/about', label: 'ABOUT', title: '关于' },
-  { path: '/login', label: 'LOGOUT', title: '退出' },
+// 一级菜单 (固定 5 个, key 用于关联二级菜单组)
+const mainMenus = [
+  { key: 'central', label: 'CENTRAL MAINTENANCE', title: '中央维护' },
+  { key: 'condition', label: 'CONDITION MONITORING', title: '状态监控' },
+  { key: 'dataload', label: 'DATA LOAD', title: '数据加载' },
+  { key: 'utility', label: 'UTILITY', title: '工具' },
+  { key: 'logout', label: 'LOGOUT', title: '退出' },
 ]
 
-const subTabs = [
-  // 维护模式功能 (连续排列, 便于维护操作)
-  { path: '/groundtest', label: 'STARTUP TEST', title: '启动测试' },
-  { path: '/dataload', label: 'DATA LOAD', title: '数据加载' },
-  { path: '/nvmreset', label: 'DATA RESET', title: '数据重置' },
-  { path: '/nvmdownload', label: 'DATA DOWNLOAD', title: '数据下载' },
-  { path: '/lifecycle', label: 'TIME CYCLE', title: '生命周期' },
-  // 正常模式功能
-  { path: '/aircraft', label: 'AIRCRAFT STATUS', title: '飞机状态消息' },
-  { path: '/fault', label: 'FAULT DIAGNOSIS', title: '故障诊断' },
-  { path: '/enginetrim', label: 'ENGINE TRIM', title: '发动机配平' },
-  { path: '/events', label: 'EVENT REPORTS', title: '事件报告' },
-  { path: '/print', label: 'PRINT', title: '打印管理' },
-  { path: '/acars', label: 'ACARS', title: 'ACARS管理' },
-  { path: '/commsecurity', label: 'COMM SECURITY', title: '通信安全防护' },
-  { path: '/config', label: 'CONFIGURATION MANAGEMENT', title: '构型管理' },
-  { path: '/icd', label: 'ICD MANAGEMENT', title: 'ICD管理' },
-]
+// 二级菜单 (按一级菜单分组, 顺序即展示顺序)
+const subMenus = {
+  central: [
+    { path: '/dashboard', label: 'SYSTEM OVERVIEW', title: '系统总览' },
+    { path: '/fault', label: 'FAILURE REPORTS', title: '故障报告' },
+    { path: '/events', label: 'EVENT REPORTS', title: '事件报告' },
+    { path: '/config', label: 'CONFIGURATION MANAGEMENT', title: '构型管理' },
+    { path: '/groundtest', label: 'STARTUP TEST', title: '启动测试' },
+    { path: '/lifecycle', label: 'TIME CYCLE', title: '生命周期' },
+  ],
+  condition: [
+    { path: '/params', label: 'PARAMETER DISPLAY', title: '参数显示' },
+    { path: '/aircraft', label: 'AIRCRAFT STATUS', title: '飞机状态' },
+    { path: '/enginetrim', label: 'ENGINE TRIM', title: '发动机配平' },
+  ],
+  dataload: [
+    { path: '/dataload', label: 'DATA LOAD', title: '数据加载' },
+    { path: '/nvmdownload', label: 'DATA DOWNLOAD', title: '数据下载' },
+    { path: '/nvmreset', label: 'DATA RESET', title: '数据重置' },
+  ],
+  utility: [
+    { path: '/icd', label: 'ICD MANAGEMENT', title: 'ICD管理' },
+    { path: '/print', label: 'PRINT MANAGEMENT', title: '打印管理' },
+    { path: '/acars', label: 'ACARS', title: 'ACARS管理' },
+    { path: '/commsecurity', label: 'COMM SECURITY', title: '通信安全' },
+    { path: '/settings', label: 'SETTINGS', title: '配置' },
+    { path: '/about', label: 'ABOUT', title: '关于' },
+  ],
+}
+
+// 当前一级菜单 key (由当前路由路径推导)
+const currentMainKey = computed(() => {
+  for (const [key, subs] of Object.entries(subMenus)) {
+    if (subs.some(s => s.path === route.path)) return key
+  }
+  return 'central'
+})
+
+// 当前一级菜单对应的二级菜单列表
+const currentSubMenus = computed(() => subMenus[currentMainKey.value] || [])
+
+// 一级菜单高亮 (跟随当前内容页所属组)
+const isMainActive = (key) => key === currentMainKey.value
+
+// 一级菜单可访问性: 组内至少一个二级可访问 (LOGOUT 恒可访问)
+const isMainMenuAllowed = (key) => {
+  if (key === 'logout') return true
+  return (subMenus[key] || []).some(s => isPathAllowed(s.path))
+}
 
 const isTabAllowed = (path) => isPathAllowed(path)
 
-// TAB 点击: 禁用态直接忽略; LOGOUT 走登出; 其余 SPA 内部跳转 (始终 preventDefault 避免整页刷新)
-const onTabClick = (path) => {
-  if (!isTabAllowed(path)) return
-  if (path === '/login') {
+// 一级菜单点击: LOGOUT 走登出; 其余跳到该组第一个可访问的二级
+const onMainClick = (key) => {
+  if (key === 'logout') {
     logout()
     return
   }
+  if (!isMainMenuAllowed(key)) return
+  const firstAllowed = (subMenus[key] || []).find(s => isPathAllowed(s.path))
+  if (firstAllowed && route.path !== firstAllowed.path) router.push(firstAllowed.path)
+}
+
+// 二级菜单点击 (始终 preventDefault 避免整页刷新)
+const onTabClick = (path) => {
+  if (!isTabAllowed(path)) return
   if (route.path !== path) router.push(path)
+}
+
+const mainLockReason = () => {
+  return systemMode.value === 'maintenance'
+    ? '维护模式下不可访问'
+    : '正常模式下不可访问 (需维护模式)'
 }
 
 const tabLockReason = (path) => {
@@ -201,6 +248,11 @@ onUnmounted(() => {
   max-width: 100%;
 }
 
+/* 一级菜单视觉层级增强: 字号稍大 */
+.nav-row-main .nav-tab-en {
+  font-size: 12px;
+}
+
 .nav-tab:hover {
   background: #666666;
   color: #ffffff;
@@ -209,6 +261,12 @@ onUnmounted(() => {
 .nav-tab.active {
   background: #888888;
   color: #ffffff;
+}
+
+/* 一级菜单选中态: 更强底色, 强化父子归属 */
+.nav-row-main .nav-tab.active {
+  background: #00aacc;
+  color: #000000;
 }
 
 /* 模式禁用的标签 */

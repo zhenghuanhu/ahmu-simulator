@@ -2,7 +2,7 @@
   <div class="fd-container">
     <!-- 顶部工具栏 -->
     <div class="ohms-panel fd-toolbar">
-      <span class="ohms-title" style="font-size: var(--fd-fs-title);">FAULT DIAGNOSIS / 故障诊断</span>
+      <span class="ohms-title" style="font-size: var(--fd-fs-title);">FAILURE REPORTS / 故障报告</span>
       <span class="ohms-dim" style="margin-left: 12px; font-size: var(--fd-fs-body);">{{ memberTotal }} 个成员系统</span>
       <span style="flex: 1;"></span>
       <span class="ohms-dim" style="font-size: var(--fd-fs-aux);">故障报告:</span>
