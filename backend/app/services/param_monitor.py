@@ -26,7 +26,7 @@ from app.database import SessionLocal, ParamConfig, ParamSnapshot, ParamReport, 
 from app.core.websocket_manager import ws_manager
 from app.core.icd_parser import icd_parser
 from app.core.quick_list_manager import quick_list_manager, MAX_LISTS, MAX_PARAMS_PER_LIST
-from app.services.lifecycle import MEMBER_SYSTEMS
+from app.core.member_catalog import MEMBER_SYSTEMS
 from app.config import DATA_DIR
 
 # 参数报告下传默认目录

@@ -37,7 +37,7 @@ from loguru import logger
 
 from app.database import SessionLocal, EquipStatusRecord
 from app.core.websocket_manager import ws_manager
-from app.services.lifecycle import MEMBER_SYSTEMS, MEMBER_SYSTEM_MAP
+from app.core.member_catalog import MEMBER_SYSTEMS, MEMBER_SYSTEM_MAP
 from app.config import EQUIP_STATUS_CONFIG
 
 # 成员系统总数 (真实 + 虚拟补足, 满足容量要求)

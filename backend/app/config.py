@@ -21,11 +21,6 @@ for d in [DATA_DIR, CACHE_DIR, CONFIG_DIR, LOG_DIR]:
 
 # 数据库配置
 DATABASE_PATH = DATA_DIR / "ahmu.db"
-DATABASE_URL = f"sqlite:///{DATABASE_URL_PATH(DATABASE_PATH)}" if False else f"sqlite:///{DATABASE_PATH}"
-
-def DATABASE_URL_PATH(p):
-    return str(p).replace("\\", "/")
-
 DATABASE_URL = f"sqlite:///{DATABASE_PATH.as_posix()}"
 
 # WebSocket 配置

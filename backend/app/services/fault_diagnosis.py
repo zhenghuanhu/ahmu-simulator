@@ -24,7 +24,7 @@ from app.database import (
     FaultModelConfig, FailureFaultRelation, FDE, LRUFailureReport,
 )
 from app.core.websocket_manager import ws_manager
-from app.services.lifecycle import MEMBER_SYSTEMS, MEMBER_SYSTEM_MAP
+from app.core.member_catalog import MEMBER_SYSTEMS, MEMBER_SYSTEM_MAP
 from app.config import FAULT_DIAGNOSIS_CONFIG, FAULT_RX_CONFIG
 
 # 成员系统总数 (真实48 + 虚拟补足, 满足"不少于400个成员系统")
