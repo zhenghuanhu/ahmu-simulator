@@ -710,12 +710,16 @@ class ParamMonitorService:
         """获取所有快捷访问列表 (从内存哈希索引 O(1) 读取)"""
         lists = self._quick_registry.all_lists()
         lists.sort(key=lambda x: x.list_id)
+        # 从数据库读取创建时间 (内存索引不持久化 created_at)
+        db_map = {ql.id: ql for ql in db.query(QuickAccessList).all()}
         return [{
             "id": lst.list_id,
             "name": lst.name,
             "params": lst.param_names(),
             "size": lst.size,
             "capacity": lst.capacity,
+            "created_at": db_map[lst.list_id].created_at.isoformat()
+                          if lst.list_id in db_map and db_map[lst.list_id].created_at else None,
         } for lst in lists]
 
     def get_quick_list_stats(self) -> dict:

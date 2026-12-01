@@ -33,14 +33,20 @@
               <div
                 v-for="ql in quickLists"
                 :key="ql.id"
-                class="pm-col-item"
+                class="pm-col-item pm-list-item"
                 :class="{ active: selectedListId === ql.id }"
                 @click="onSelectList(ql.id)"
               >
-                {{ ql.name }}
+                <span class="pm-list-name">{{ ql.name }}</span>
+                <span class="pm-list-date">{{ formatDate(ql.created_at) }}</span>
               </div>
               <div v-if="quickLists.length === 0" class="pm-col-empty">No Parameter Display List</div>
             </template>
+          </div>
+          <!-- 左列 footer: Delete / Rename (仅 Parameter Display List 模式) -->
+          <div v-if="displayOption === 'list'" class="pm-col-footer">
+            <el-button size="small" @click="renameList" :disabled="!selectedListId">Rename</el-button>
+            <el-button size="small" type="danger" @click="deleteList" :disabled="!selectedListId">Delete</el-button>
           </div>
         </div>
 
@@ -100,7 +106,7 @@
         <el-button size="small" @click="saveSelection" :disabled="selectedParams.length === 0">
           Save Selection
         </el-button>
-        <el-button size="small" @click="clearSelection" :disabled="displayOption !== 'list' || !selectedListId">Clear Selection</el-button>
+        <el-button size="small" @click="clearSelection" :disabled="selectedParams.length === 0">Clear Selection</el-button>
         <el-button size="small" type="primary" @click="startView" :disabled="selectedParams.length === 0">
           Start View
         </el-button>
@@ -313,13 +319,21 @@ const saveSelection = () => {
     .catch(() => { /* 取消 */ })
 }
 
-// Clear Selection: 删除 Parameter Display List 中选中的列表项
+// Clear Selection: 一次性清空 Selected 列的所有参数
 const clearSelection = () => {
-  if (displayOption.value !== 'list' || !selectedListId.value) return
+  if (selectedParams.value.length === 0) return
+  selectedParams.value = []
+  checkedSelected.value = []
+  ElMessage.success('已清空 Selected 参数')
+}
+
+// Delete: 删除选中的 Parameter Display List
+const deleteList = () => {
+  if (!selectedListId.value) return
   const ql = quickLists.value.find(q => q.id === selectedListId.value)
   ElMessageBox.confirm(
     `确定删除 Parameter Display List「${ql?.name || ''}」？`,
-    'Clear Selection',
+    'Delete',
     { confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'warning' },
   )
     .then(() => {
@@ -333,6 +347,36 @@ const clearSelection = () => {
             fetchQuickLists()
           } else {
             ElMessage.error(data.message || '删除失败')
+          }
+        })
+        .catch(() => ElMessage.error('Network error'))
+    })
+    .catch(() => { /* 取消 */ })
+}
+
+// Rename: 重命名选中的 Parameter Display List
+const renameList = () => {
+  if (!selectedListId.value) return
+  const ql = quickLists.value.find(q => q.id === selectedListId.value)
+  ElMessageBox.prompt(
+    '请输入新的列表名称',
+    'Rename',
+    {
+      confirmButtonText: 'Save',
+      cancelButtonText: 'Cancel',
+      inputValue: ql?.name || '',
+      inputValidator: (v) => (v && v.trim() ? true : '名称不能为空'),
+    },
+  )
+    .then(({ value }) => {
+      fetch(api(`/api/v1/params/quicklists/${selectedListId.value}?name=${encodeURIComponent(value.trim())}`), { method: 'PUT' })
+        .then(r => r.json())
+        .then(data => {
+          if (data.status === 'ok') {
+            ElMessage.success('列表已重命名')
+            fetchQuickLists()
+          } else {
+            ElMessage.error(data.message || '重命名失败')
           }
         })
         .catch(() => ElMessage.error('Network error'))
@@ -398,6 +442,17 @@ const formatValue = (p) => {
   if (p?.value === undefined || p?.value === null) return '--'
   if (typeof p.value === 'number') return p.value.toFixed(p.value % 1 === 0 ? 0 : 2)
   return p.value
+}
+
+// 格式化创建时间 (后端 naive UTC ISO -> 本地 YYYY-MM-DD HH:mm)
+const formatDate = (iso) => {
+  if (!iso) return '--'
+  // 后端 created_at 为 naive UTC(datetime.utcnow)，补 'Z' 标记为 UTC 后按本地时区展示
+  const normalized = /Z$|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z'
+  const d = new Date(normalized)
+  if (isNaN(d.getTime())) return iso
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 const validityClass = (p) => ({
@@ -563,6 +618,19 @@ onUnmounted(() => {
 .pm-col-item.active::before {
   /* 白色实心圆 + 中心黑色圆点 */
   background: radial-gradient(circle, #000000 0 2.5px, #ffffff 2.5px);
+}
+
+/* 列表项两列: Display List Name + Date Created */
+.pm-list-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pm-list-date {
+  flex-shrink: 0;
+  font-size: var(--pm-fs-aux);
+  color: #777;
 }
 
 .pm-col-empty {
