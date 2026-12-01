@@ -15,7 +15,7 @@
       <div class="pm-three-col">
         <!-- 左列: ATA System Name / Parameter Display List -->
         <div class="ohms-panel pm-col">
-          <div class="pm-col-header">ATA System Name</div>
+          <div class="pm-col-header">{{ leftColTitle }}</div>
           <div class="pm-col-body">
             <template v-if="displayOption === 'ata'">
               <div
@@ -25,7 +25,7 @@
                 :class="{ active: selectedAta === a.ata }"
                 @click="onSelectAta(a.ata)"
               >
-                {{ a.ata }} {{ ataName(a.ata) }}
+                {{ a.ata }} {{ ataName(a.ata).toUpperCase() }}
               </div>
               <div v-if="ataList.length === 0" class="pm-col-empty">No ATA System</div>
             </template>
@@ -205,6 +205,10 @@ const ATA_NAMES = {
 }
 
 const ataName = (ata) => ATA_NAMES[ata] || ''
+
+// 左列标题: 根据 Select Dispaly Option 动态切换
+const leftColTitle = computed(() =>
+  displayOption.value === 'ata' ? 'ATA System Name' : 'Parameter Display List')
 
 const paramAta = (name) => paramMap.value[name]?.ata || ''
 
@@ -464,6 +468,28 @@ onUnmounted(() => {
   font-weight: bold;
 }
 
+/* 单选按钮: 未选中空心圆, 选中实心 + 内点, 互斥由 el-radio-group 保证 */
+.pm-option-panel :deep(.el-radio) {
+  margin-right: 20px;
+}
+.pm-option-panel :deep(.el-radio__inner) {
+  background: transparent;
+  border: 1px solid #00d4ff;
+  border-radius: 50%;
+}
+.pm-option-panel :deep(.el-radio__input.is-checked .el-radio__inner) {
+  background: #00d4ff;
+  border-color: #00d4ff;
+}
+.pm-option-panel :deep(.el-radio__input.is-checked .el-radio__inner::after) {
+  background: #000000;
+  width: 6px;
+  height: 6px;
+}
+.pm-option-panel :deep(.el-radio__label) {
+  color: #ffffff;
+}
+
 /* 第二行: 三列 */
 .pm-three-col {
   display: flex;
@@ -504,6 +530,9 @@ onUnmounted(() => {
 }
 
 .pm-col-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 6px 10px;
   margin-bottom: 2px;
   border: 1px solid transparent;
@@ -511,6 +540,18 @@ onUnmounted(() => {
   cursor: pointer;
   font-size: var(--pm-fs-body);
   color: #ddd;
+  outline: none;
+}
+
+/* 左列选择项: 白色实心圆指示器 (未选中无青色边框) */
+.pm-col-item::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  background: #ffffff;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .pm-col-item:hover {
@@ -518,9 +559,12 @@ onUnmounted(() => {
 }
 
 .pm-col-item.active {
-  background: rgba(0, 212, 255, 0.12);
-  border-color: #00d4ff;
-  color: #fff;
+  color: #00d4ff;  /* 选中字体青色 (无背景/覆盖层高亮) */
+}
+
+.pm-col-item.active::before {
+  /* 白色实心圆 + 中心黑色圆点 */
+  background: radial-gradient(circle, #000000 0 2.5px, #ffffff 2.5px);
 }
 
 .pm-col-empty {
