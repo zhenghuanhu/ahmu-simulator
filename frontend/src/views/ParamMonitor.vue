@@ -1,11 +1,5 @@
 <template>
   <div class="pm-container">
-    <!-- 顶部工具栏 -->
-    <div class="ohms-panel pm-toolbar">
-      <span class="ohms-title" style="font-size: var(--pm-fs-title);">PARAMETER DISPLAY / 参数显示</span>
-      <span class="ohms-dim" style="margin-left: 12px; font-size: var(--pm-fs-body);">{{ paramList.length }} 个参数</span>
-    </div>
-
     <!-- 成员系统监控服务 -->
     <div class="ohms-panel pm-member-panel">
       <span class="ohms-label">MONITOR SERVICE / 监控服务</span>
@@ -871,8 +865,7 @@ onMounted(() => {
 }
 
 .pm-container {
-  /* 统一字号层级: 标题 > 面板标题 > 正文/标签 > 辅助 > (数值单独) */
-  --pm-fs-title: 13px;   /* 页面主标题 */
+  /* 统一字号层级: 面板标题 > 正文/标签 > 辅助 > (数值单独) */
   --pm-fs-panel: 12px;   /* 面板标题 */
   --pm-fs-body: 11px;    /* 正文 / 列表 / 按钮上下文 */
   --pm-fs-aux: 10px;     /* 辅助 / 元信息 */
@@ -883,13 +876,6 @@ onMounted(() => {
   height: 100%;
   overflow-y: auto;
   padding: 4px;
-}
-
-.pm-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
 }
 
 .pm-member-panel {
