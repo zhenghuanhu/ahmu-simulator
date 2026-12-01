@@ -30,6 +30,11 @@
               <div v-if="ataList.length === 0" class="pm-col-empty">No ATA System</div>
             </template>
             <template v-else>
+              <!-- 两列表头 -->
+              <div class="pm-list-header">
+                <span class="pm-list-header-name">Display List Name</span>
+                <span class="pm-list-header-date">Date Created</span>
+              </div>
               <div
                 v-for="ql in quickLists"
                 :key="ql.id"
@@ -71,6 +76,10 @@
             </div>
           </div>
           <div class="pm-col-footer">
+            <el-checkbox v-model="selectAll" :indeterminate="isIndeterminate" class="pm-check-item">
+              all
+            </el-checkbox>
+            <span style="flex: 1;"></span>
             <el-button size="small" type="primary" @click="addToSelected" :disabled="checkedAvailable.length === 0">
               Add
             </el-button>
@@ -268,6 +277,29 @@ const onSelectList = (id) => {
   const ql = quickLists.value.find(q => q.id === id)
   availableParams.value = (ql?.params || []).map(name => ({ name }))
 }
+
+// 可全选参数名 (未添加到 Selected 的可用参数)
+const selectableParamNames = computed(() =>
+  availableParams.value
+    .filter(p => !selectedParams.value.includes(p.name))
+    .map(p => p.name)
+)
+
+// 全选状态 (勾选所有可全选参数)
+const selectAll = computed({
+  get: () =>
+    selectableParamNames.value.length > 0 &&
+    selectableParamNames.value.every(n => checkedAvailable.value.includes(n)),
+  set: (val) => {
+    checkedAvailable.value = val ? [...selectableParamNames.value] : []
+  },
+})
+
+// 半选状态 (部分选中)
+const isIndeterminate = computed(() => {
+  const checked = checkedAvailable.value.filter(n => selectableParamNames.value.includes(n))
+  return checked.length > 0 && checked.length < selectableParamNames.value.length
+})
 
 // Add: 中列勾选参数加入右列
 const addToSelected = () => {
@@ -629,8 +661,33 @@ onUnmounted(() => {
 }
 .pm-list-date {
   flex-shrink: 0;
+  font-size: var(--pm-fs-body);
+}
+
+/* 两列表头 (对齐列表项的名称/日期列) */
+.pm-list-header {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid #555;
   font-size: var(--pm-fs-aux);
-  color: #777;
+  color: #888;
+}
+.pm-list-header::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.pm-list-header-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: 8px;
+}
+.pm-list-header-date {
+  flex-shrink: 0;
 }
 
 .pm-col-empty {
