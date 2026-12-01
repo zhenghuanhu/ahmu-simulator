@@ -220,6 +220,10 @@ AIRCRAFT_STATUS_CONFIG = {
         "brake_status",                # 刹车状态 (刹车系统)
         "maintenance_switch_position", # 维护开关位置 (驾驶舱控制板)
     ],
+    # UTC 日期时间多源选择 (需求 X-TC-AHMU-飞机状态消息-S012 / OHMS-ER-AHMU-2474~2476)
+    # 优先级: FMS 左→中→右→IMA; 3 路 FMS 均无效时使用 IMA, 全部无效回退系统 UTC
+    "utc_source_priority": ["fms_left", "fms_center", "fms_right", "ima"],
+    "utc_ttl_ms": 5000,              # 时间源超时失效阈值 (5s, 约 5 个 1Hz 周期)
 }
 
 # 飞机状态消息 接收/回传通道配置 (4.3.7 飞机状态消息)

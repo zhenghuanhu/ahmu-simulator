@@ -40,6 +40,7 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
+import time
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional, Tuple
@@ -165,7 +166,15 @@ class AircraftStatusService:
         self._rx_sock: Optional[socket.socket] = None
         self._send_sock: Optional[socket.socket] = None
 
-        self._received_utc_time: Optional[str] = None   # 接收到的 UTC_TIME (缺省用系统时间)
+        # UTC 日期时间多源 (FMS 左/中/右 + IMA), 每路含 date/time/valid/updated_at
+        # 需求 X-TC-AHMU-飞机状态消息-S012 / OHMS-ER-AHMU-2474~2476
+        self._utc_ttl_ms = cfg.get("utc_ttl_ms", 5000)
+        self._utc_priority = cfg.get("utc_source_priority",
+                                     ["fms_left", "fms_center", "fms_right", "ima"])
+        self._utc_sources = {
+            src: {"date": None, "time": None, "valid": False, "updated_at": 0.0}
+            for src in self._utc_priority
+        }
 
         # 变化检测: 记录上一周期 (phase, leg) 用于节流写库
         self._last_recorded_key: Optional[tuple] = None
@@ -263,9 +272,14 @@ class AircraftStatusService:
                     # 双源参数: 注入左源 (valid=True), 枚举/数值归一化 (异常值拒绝注入)
                     self._inject_param(name, value, "left", True)
 
-        # 2. UTC 时间 (由测试端提供)
-        if msg.get("utc_time"):
-            self._received_utc_time = str(msg["utc_time"])
+        # 2. UTC 日期时间 (多源: FMS 左/中/右 + IMA, 兼容旧 utc_time 单字段映射为 ima)
+        utc = msg.get("utc")
+        if isinstance(utc, dict) and utc.get("source"):
+            self.inject_utc(utc.get("source"), utc.get("date"), utc.get("time"),
+                            utc.get("valid", True))
+        elif msg.get("utc_time"):
+            # 兼容旧接口: 单 utc_time 字段默认映射为 ima 源
+            self.inject_utc("ima", None, str(msg["utc_time"]), True)
 
         # 4. 飞机身份信息
         for key in ("icao_code", "registration", "flight_number",
@@ -320,6 +334,46 @@ class AircraftStatusService:
             if key in payload:
                 self._identity[key] = str(payload[key])
         return {"status": "ok", "identity": self._identity}
+
+    # ==================== UTC 日期时间多源选择 ====================
+
+    def inject_utc(self, source: str, date: Optional[str] = None,
+                   time_val: Optional[str] = None, valid: bool = True) -> dict:
+        """注入某来源的 UTC 日期/时间 (需求 S012: FMS 3 路 + IMA)
+
+        source: fms_left / fms_center / fms_right / ima
+        date:   "YYYY-MM-DD" (UTC 日期)
+        time_val: "HH:MM:SS" (UTC 时间)
+        valid:  有效性 (False 表示该路日期/时间无效)
+        """
+        if source not in self._utc_sources:
+            return {"status": "error", "message": f"未知 UTC 时间源: {source}"}
+        s = self._utc_sources[source]
+        if date is not None:
+            s["date"] = str(date)
+        if time_val is not None:
+            s["time"] = str(time_val)
+        s["valid"] = bool(valid)
+        if valid:
+            s["updated_at"] = time.monotonic()
+        logger.info(f"UTC 时间源注入: {source} date={date} time={time_val} valid={valid}")
+        return {"status": "ok", "source": source}
+
+    def _check_utc_timeout(self):
+        """超时失效: 超过 TTL 未更新的时间源置为无效 (对应停止发送场景)"""
+        now = time.monotonic()
+        for src in self._utc_sources.values():
+            if src["valid"] and (now - src["updated_at"]) * 1000 > self._utc_ttl_ms:
+                src["valid"] = False
+
+    def _select_utc_source(self):
+        """UTC 时间源仲裁: 按优先级取第一个有效的, 均无效返回 (None, None, None)"""
+        self._check_utc_timeout()
+        for src in self._utc_priority:
+            s = self._utc_sources[src]
+            if s["valid"] and s["date"] and s["time"]:
+                return src, s["date"], s["time"]
+        return None, None, None
 
     # ==================== 双源选择 ====================
 
@@ -461,14 +515,17 @@ class AircraftStatusService:
         key_degraded = (eff["air_ground_status"]["valid"] is False and
                         eff["airspeed"]["valid"] is False)
 
-        # UTC 日期与时间: 优先用接收到的 UTC_TIME (测试端提供), 缺省用系统当前 UTC
-        if self._received_utc_time:
+        # UTC 日期与时间: 多源仲裁 (FMS 左→中→右→IMA→系统 UTC 兜底)
+        utc_source, utc_date, utc_time = self._select_utc_source()
+        if utc_date and utc_time:
             try:
-                now = datetime.fromisoformat(self._received_utc_time.replace("Z", "+00:00"))
+                now = datetime.fromisoformat(f"{utc_date}T{utc_time}+00:00")
             except (ValueError, TypeError):
                 now = datetime.now(timezone.utc)
+                utc_source = "system"
         else:
             now = datetime.now(timezone.utc)
+            utc_source = "system"
 
         # 双源选择结果 (当前生效源)
         source = "left"
@@ -485,6 +542,7 @@ class AircraftStatusService:
             "phase_name": PHASE_NAMES.get(phase, "Unknown"),
             "utc_date": now.strftime("%Y-%m-%d"),               # UTC 日期
             "utc_time": now.strftime("%H:%M:%S"),               # UTC 时间
+            "utc_source": utc_source,                            # UTC 时间源 (fms_left/center/right/ima/system)
             "icao_code": self._identity["icao_code"],           # ICAO 应答机码
             "registration": self._identity["registration"],     # 注册号
             "flight_number": self._identity["flight_number"],   # 航班号
@@ -632,6 +690,7 @@ class AircraftStatusService:
             "active_source": self._active_source,
             "params": self._collect_effective_params(),
             "identity": self._identity,
+            "utc_sources": self._utc_sources,
         }
 
     def get_status(self) -> dict:

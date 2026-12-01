@@ -1321,6 +1321,25 @@ async def set_aircraft_identity(payload: dict):
     return aircraft_status_service.set_aircraft_identity(payload)
 
 
+@router.post("/aircraft-status/utc")
+async def set_aircraft_status_utc(payload: dict):
+    """注入 UTC 日期时间 (需求 S012: FMS 3 路 + IMA 多源优先级)
+
+    请求体示例:
+      {"source": "fms_left", "date": "2026-12-01", "time": "06:00:00", "valid": true}
+      {"source": "fms_center", "date": "2026-12-01", "time": "06:00:01", "valid": true}
+      {"source": "fms_right", "date": "2026-12-01", "time": "06:00:02", "valid": true}
+      {"source": "ima", "date": "2026-12-01", "time": "05:59:59", "valid": true}
+
+    仲裁优先级: fms_left → fms_center → fms_right → ima → 系统 UTC 兜底
+    """
+    source = payload.get("source", "")
+    date = payload.get("date")
+    time = payload.get("time")
+    valid = payload.get("valid", True)
+    return aircraft_status_service.inject_utc(source, date, time, valid)
+
+
 # ==================== OHMS 通信安全防护 (4.3.5) ====================
 
 @router.post("/comm-security/append-crc")

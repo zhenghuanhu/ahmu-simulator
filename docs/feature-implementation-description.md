@@ -32,7 +32,7 @@ AHMU 仿真器应具备故障诊断功能，支持接收 400 个成员系统（�
 
 ## 4.3.7 飞机状态消息
 
-AHMU 仿真器应具备飞机状态消息功能，支持生成并发布飞机状态信息（1Hz 周期），能够接收轮载、空速及飞管信息（8 个双源参数，左源失效自动切换右源），支持对飞行航段、飞行阶段（1~15）及全局终止标志的计算与发布。
+AHMU 仿真器应具备飞机状态消息功能，支持生成并发布飞机状态信息（1Hz 周期），能够接收轮载、空速及飞管信息（8 个双源参数，左源失效自动切换右源），支持对飞行航段、飞行阶段（1~15）及全局终止标志的计算与发布；支持接收 FMS（ATA 34）与 IMA（ATA 42）发送的 UTC 日期时间，优先采用 FMS 三路（左/中/右源）日期时间，当三路 FMS 日期时间均无效时自动改用 IMA 日期时间，全部无效时回退系统 UTC。
 
 ## 4.3.8 启动测试
 
@@ -106,3 +106,59 @@ AHMU 仿真器应具备功能模型生成功能，支持生成故障模型、FDE
 | 8 | `maintenance_switch_position`（维护开关位置） | 不确定 —— XML 中无位置参数 DP | — | — | ⚠️ **不确定**：XML 无位置参数定义（仅 `Ground_Test_Enabled`(51317)、`Maintenance_Switch_Fault`(93476) 单源/故障信号） |
 
 **筛选说明**：满足「XML 双源」的参数共 6 个（#1~#6），双源形态分三类——同型多台冗余（空速/高度变化率/高度，FCM_1/2/3）、跨系统多源（地速 FMS/IRU/BDNR、轮载 AMU/FSECU/FGMC）、离散位多源（油门 FCM/EEC）。无法确认的 2 个（#7 刹车、#8 维护开关）均因 XML 中无对应信号/位置参数而如实标注「不确定」，未编造对应关系。
+
+---
+
+## 附录：UTC 日期时间多源优先级选择（需求 S012）
+
+> 需求来源：X-TC-AHMU-飞机状态消息-S012（OHMS-ER-AHMU-2474 / 2475 / 2476）。
+> 核心要求：优先接收 FMS（ATA 34）日期时间；当 3 路 FMS 日期时间均无效时，改用 IMA（ATA 42）日期时间。
+
+### 数据模型
+
+飞机状态服务内维护 4 路 UTC 时间源，每路含 `date`、`time`、`valid`、`updated_at`：
+
+| 时间源 | 含义 | 来源 |
+| --- | --- | --- |
+| `fms_left` | FMS 左源日期时间 | ATA 34 FMS |
+| `fms_center` | FMS 中源日期时间 | ATA 34 FMS |
+| `fms_right` | FMS 右源日期时间 | ATA 34 FMS |
+| `ima` | IMA 日期时间 | ATA 42 IMA |
+
+### 仲裁优先级
+
+```
+fms_left → fms_center → fms_right → ima → system(系统 UTC 兜底)
+```
+
+- 按优先级依次取第一个 `valid=True` 且日期时间非空、格式合法的来源；
+- FMS 三路均无效时落到 IMA；
+- IMA 也无效时回退系统当前 UTC（保证消息永不缺时间）。
+
+### 超时失效机制（TTL）
+
+- 每路时间源记录 `updated_at`（末次注入时间，`time.monotonic`）；
+- 发布周期内检查：距末次更新超过 `utc_ttl_ms`（默认 5000ms）时置 `valid=False`；
+- 对应 ICD `TransmissionIntervalMinimum` / `DataAvailability` 语义，保证 FMS 停止发送后自动降级到 IMA。
+
+### 接收接口
+
+- HTTP：`POST /aircraft-status/utc`，请求体 `{"source", "date", "time", "valid"}`；
+- UDP（34820）：接收消息支持 `utc` 子对象，`{"utc": {"source", "date", "time", "valid"}}`；
+- 兼容：旧 `utc_time` 单字段自动映射为 `ima` 源。
+
+### 消息字段与 ICD 对应
+
+- 广播消息新增 `utc_source` 字段（`fms_left`/`fms_center`/`fms_right`/`ima`/`system`），供前端展示与抓包校验；
+- `utc_date` / `utc_time` 取自仲裁结果；
+- ICD 对应：`A429_Aircraft_Status_Msg.DS_4.L150_UTC_Time`（时分秒）、`DS_7.L260_UTC_Date`（年月日）、`DS_17.L125_UTC_BCD`。
+
+### 验证用例
+
+| 场景 | 操作 | 期望 |
+| --- | --- | --- |
+| S1 | FMS 三路 + IMA 同时发不同时间 | 采用 FMS 左源 |
+| S2 | FMS 左源失效 | 采用 FMS 中源 |
+| S3 | FMS 三路均失效 | 采用 IMA |
+| S4 | FMS + IMA 全部失效 | 回退系统 UTC |
+| S5 | FMS 停止发送超过 TTL | 超时自动切 IMA |
