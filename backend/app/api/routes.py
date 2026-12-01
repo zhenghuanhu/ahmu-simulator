@@ -40,12 +40,27 @@ router = APIRouter(prefix="/api/v1")
 
 # ==================== 认证 ====================
 
-@router.post("/auth/login")
-async def login(username: str = "", password: str = ""):
-    """用户登录"""
+class LoginRequest(BaseModel):
+    """登录请求体"""
+    username: str = ""
+    password: str = ""
+
+
+@router.get("/auth/login")
+async def login_get(username: str = "", password: str = ""):
+    """用户登录 (GET, query 参数)"""
     from app.config import DEFAULT_USER
     if username == DEFAULT_USER["username"] and password == DEFAULT_USER["password"]:
         return {"status": "ok", "token": "ahmu_sim_token", "user": username}
+    return {"status": "error", "message": "用户名或密码错误"}
+
+
+@router.post("/auth/login")
+async def login(req: LoginRequest):
+    """用户登录 (POST, JSON body)"""
+    from app.config import DEFAULT_USER
+    if req.username == DEFAULT_USER["username"] and req.password == DEFAULT_USER["password"]:
+        return {"status": "ok", "token": "ahmu_sim_token", "user": req.username}
     return {"status": "error", "message": "用户名或密码错误"}
 
 

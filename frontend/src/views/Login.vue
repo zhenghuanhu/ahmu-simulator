@@ -70,20 +70,30 @@ const handleLogin = async () => {
   }
   loading.value = true
   try {
-    const port = window.location.port === '5173' ? '8443' : window.location.port
-    const resp = await fetch(`http://${window.location.hostname}:${port}/api/v1/auth/login?username=${form.username}&password=${form.password}`, {
-      method: 'POST',
-    })
-    const data = await resp.json()
+    const url = `/api/v1/auth/login?username=${encodeURIComponent(form.username)}&password=${encodeURIComponent(form.password)}`
+    const resp = await fetch(url)
+    const text = await resp.text()
+    console.log('[Login] HTTP', resp.status, '响应体:', text)
+    const data = JSON.parse(text)
     if (data.status === 'ok') {
-      localStorage.setItem('ahmu_token', data.token)
-      localStorage.setItem('ahmu_user', data.user)
-      ElMessage.success('Login successful', { duration: 1000 })
+      try {
+        sessionStorage.setItem('ahmu_token', data.token)
+        sessionStorage.setItem('ahmu_user', data.user)
+      } catch (e) {
+        console.error('[Login] sessionStorage 写入失败:', e)
+      }
+      // ElMessage 在 Element Plus 2.7.0 下渲染可能抛异常, 用 try-catch 隔离, 不影响登录主流程
+      try {
+        ElMessage.success('Login successful')
+      } catch (e) {
+        console.error('[Login] ElMessage 渲染失败:', e)
+      }
       router.push('/dashboard')
     } else {
       ElMessage.error(data.message || 'Login failed')
     }
   } catch (e) {
+    console.error('[Login] 异常:', e)
     ElMessage.error('Network error, please confirm backend service is running')
   } finally {
     loading.value = false

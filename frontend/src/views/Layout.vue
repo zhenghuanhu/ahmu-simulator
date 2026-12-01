@@ -162,7 +162,7 @@ const router = useRouter()
 const { connected: wsConnected, on } = useWebSocket()
 const { labelMode } = useLabelMode()
 
-const currentUser = ref(localStorage.getItem('ahmu_user') || 'TEST')
+const currentUser = ref(sessionStorage.getItem('ahmu_user') || 'TEST')
 
 // 模式信息 (含条件状态/计时)
 const modeInfo = reactive({
@@ -322,8 +322,8 @@ watch(() => route.path, (p) => {
 })
 
 const logout = () => {
-  localStorage.removeItem('ahmu_token')
-  localStorage.removeItem('ahmu_user')
+  sessionStorage.removeItem('ahmu_token')
+  sessionStorage.removeItem('ahmu_user')
   router.push('/login')
 }
 

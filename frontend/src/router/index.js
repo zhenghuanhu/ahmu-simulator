@@ -40,8 +40,8 @@ const router = createRouter({
 })
 
 router.beforeEach((to, from, next) => {
-  // 登录校验
-  const token = localStorage.getItem('ahmu_token')
+  // 登录校验 (sessionStorage 会话级, 浏览器关闭后需重新登录)
+  const token = sessionStorage.getItem('ahmu_token')
   if (to.path !== '/login' && !token) {
     next('/login')
     return
