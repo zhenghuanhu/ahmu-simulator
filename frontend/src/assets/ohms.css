@@ -229,6 +229,30 @@ input, textarea, [contenteditable],
   color: var(--ohms-text) !important;
 }
 
+/* 抽屉 (导入结果等) */
+.el-drawer {
+  background: var(--ohms-bg-card) !important;
+  border-left: 2px solid var(--ohms-border) !important;
+  color: var(--ohms-text) !important;
+}
+
+.el-drawer__header {
+  border-bottom: 1px solid var(--ohms-border) !important;
+  margin-bottom: 0 !important;
+}
+
+.el-drawer__title {
+  color: var(--ohms-text) !important;
+}
+
+.el-drawer__body {
+  color: var(--ohms-text) !important;
+}
+
+.el-drawer__close-btn {
+  color: var(--ohms-text) !important;
+}
+
 .el-message-box {
   background: var(--ohms-bg-card) !important;
   border: 2px solid var(--ohms-border) !important;

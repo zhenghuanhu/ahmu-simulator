@@ -18,67 +18,14 @@
           导入ICD文件
         </el-button>
         <el-button type="danger" @click="clearIcd" :disabled="!icdLoaded">清除已导入 ICD</el-button>
+        <el-badge :value="importIssueCount" :hidden="!importIssueCount">
+          <el-button @click="resultDrawerVisible = true" :disabled="!importResult">导入结果</el-button>
+        </el-badge>
         <span v-if="selectedFile" class="ohms-dim" style="font-size: 12px;">
           已选: <span class="ohms-cyan">{{ selectedFile }}</span>
         </span>
       </div>
     </div>
-
-    <!-- 导入结果统计 -->
-    <el-card v-if="importResult" style="margin-bottom: 16px;">
-      <template #header>◆ 最近导入结果</template>
-      <el-row :gutter="16">
-        <el-col :span="6"><div class="stat-item"><div class="ohms-label">消息帧</div><div class="ohms-value">{{ importResult.total_messages }}</div></div></el-col>
-        <el-col :span="6"><div class="stat-item"><div class="ohms-label">信号</div><div class="ohms-value">{{ importResult.total_signals }}</div></div></el-col>
-        <el-col :span="6"><div class="stat-item"><div class="ohms-label">成员系统</div><div class="ohms-value">{{ importResult.total_members }}</div></div></el-col>
-        <el-col :span="6"><div class="stat-item"><div class="ohms-label">冲突</div><div class="ohms-value" :style="{color: importResult.conflicts.length ? '#ff3333' : '#00ff00'}">{{ importResult.conflicts.length }}</div></div></el-col>
-      </el-row>
-      <div v-if="importResult.db_saved != null" class="ohms-dim" style="margin-top: 8px; font-size: 12px;">
-        已入库 <span class="ohms-cyan">{{ importResult.db_saved }}</span> 条信号记录
-      </div>
-      <div v-if="importResult.conflicts.length" style="margin-top: 12px;">
-        <div v-for="(c, i) in importResult.conflicts.slice(0, 20)" :key="i" class="ohms-yellow" style="font-size: 12px;">⚠ {{ c }}</div>
-        <div v-if="importResult.conflicts.length > 20" class="ohms-dim" style="font-size: 12px;">… 共 {{ importResult.conflicts.length }} 条冲突</div>
-      </div>
-      <div v-if="importResult.errors.length" style="margin-top: 12px;">
-        <div v-for="(e, i) in importResult.errors.slice(0, 20)" :key="i" class="ohms-red" style="font-size: 12px;">✗ {{ e }}</div>
-        <div v-if="importResult.errors.length > 20" class="ohms-dim" style="font-size: 12px;">… 共 {{ importResult.errors.length }} 条错误</div>
-      </div>
-
-      <!-- XML 解析报告 (协议/数据类型/OHMS 分布 + 缺失字段) -->
-      <div v-if="importResult.report" style="margin-top: 12px; border-top: 1px dashed #222; padding-top: 12px;">
-        <div class="ohms-dim" style="font-size: 12px; margin-bottom: 8px;">
-          解析报告
-          <span class="ohms-green" v-if="importResult.report.total_datasets != null">· DS 数据集 {{ importResult.report.total_datasets }}</span>
-          <span class="ohms-yellow" v-if="importResult.report.duplicate_signals">· 重名信号 {{ importResult.report.duplicate_signals }} (已自动加后缀)</span>
-          <span class="ohms-yellow" v-if="importResult.report.vl_reuse_count">· VL 复用 {{ importResult.report.vl_reuse_count }}</span>
-        </div>
-        <div v-if="importResult.report.protocol_distribution" style="margin-bottom: 6px;">
-          <span class="ohms-dim" style="font-size: 12px;">协议: </span>
-          <el-tag v-for="(v, k) in importResult.report.protocol_distribution" :key="k" size="small" style="margin-right: 6px;">{{ k }} {{ v }}</el-tag>
-        </div>
-        <div v-if="importResult.report.ohms_distribution" style="margin-bottom: 6px;">
-          <span class="ohms-dim" style="font-size: 12px;">OHMS属性: </span>
-          <el-tag v-for="(v, k) in importResult.report.ohms_distribution" :key="k" size="small" type="warning" style="margin-right: 6px;">{{ k }} {{ v }}</el-tag>
-        </div>
-        <div v-if="importResult.report.missing_required && importResult.report.missing_required.length" style="margin-top: 6px;">
-          <div class="ohms-red" style="font-size: 12px;">⚠ 必填字段缺失 {{ importResult.report.missing_required.length }} 处:</div>
-          <div v-for="(m, i) in importResult.report.missing_required.slice(0, 10)" :key="i" class="ohms-yellow" style="font-size: 12px;">  · {{ m }}</div>
-        </div>
-      </div>
-    </el-card>
-
-    <!-- 导入日志 -->
-    <el-card v-if="importLog.length" style="margin-bottom: 16px;">
-      <template #header>◆ 导入日志</template>
-      <div class="log-list">
-        <div v-for="(l, i) in importLog" :key="i" class="log-item">
-          <span class="log-time ohms-dim">{{ l.timestamp }}</span>
-          <span class="log-step">{{ l.step }}</span>
-          <span class="log-msg" :class="levelClass(l.level)">{{ l.message }}</span>
-        </div>
-      </div>
-    </el-card>
 
     <!-- 功能模型概览 -->
     <el-card style="margin-bottom: 16px;">
@@ -143,10 +90,9 @@
             <span v-if="frames.length" class="ohms-dim" style="margin-left: 8px;">{{ frames.length }} 帧 · {{ signalTotal }} 信号</span>
           </div>
           <el-table v-if="frames.length" :data="frames" size="small" style="width: 100%;" @row-click="onFrameClick">
-            <el-table-column prop="message_id" label="消息帧标识" min-width="200" show-overflow-tooltip />
-            <el-table-column prop="member_system" label="装备名称" min-width="130" show-overflow-tooltip />
-            <el-table-column prop="protocol" label="协议" width="70" />
-            <el-table-column label="协议标识" width="95">
+            <el-table-column prop="message_id" label="消息帧标识" min-width="260" show-overflow-tooltip />
+            <el-table-column prop="protocol" label="协议" width="76" align="center" />
+            <el-table-column label="协议标识" min-width="120">
               <template #default="{ row }">
                 <span v-if="row.protocol === 'A429'">Label {{ row.label_id }}</span>
                 <span v-else-if="row.protocol === 'A825'">CAN 0x{{ (row.can_id || 0).toString(16).toUpperCase() }}</span>
@@ -154,8 +100,8 @@
                 <span v-else>-</span>
               </template>
             </el-table-column>
-            <el-table-column prop="signal_count" label="信号数" width="70" />
-            <el-table-column label="操作" width="88" fixed="right">
+            <el-table-column prop="signal_count" label="信号数" width="76" align="center" />
+            <el-table-column label="操作" width="88" fixed="right" align="center">
               <template #default="{ row }">
                 <el-button size="small" text type="primary" @click.stop="onFrameClick(row)">信号字典</el-button>
               </template>
@@ -192,6 +138,68 @@
         </el-table-column>
       </el-table>
     </el-dialog>
+
+    <!-- 导入结果抽屉 (不常驻, 按需查看) -->
+    <el-drawer v-model="resultDrawerVisible" title="导入结果" size="520px" class="icd-result-drawer">
+      <div v-if="importResult">
+        <el-row :gutter="16">
+          <el-col :span="6"><div class="stat-item"><div class="ohms-label">消息帧</div><div class="ohms-value">{{ importResult.total_messages }}</div></div></el-col>
+          <el-col :span="6"><div class="stat-item"><div class="ohms-label">信号</div><div class="ohms-value">{{ importResult.total_signals }}</div></div></el-col>
+          <el-col :span="6"><div class="stat-item"><div class="ohms-label">成员系统</div><div class="ohms-value">{{ importResult.total_members }}</div></div></el-col>
+          <el-col :span="6"><div class="stat-item"><div class="ohms-label">冲突</div><div class="ohms-value" :style="{color: importResult.conflicts.length ? '#ff3333' : '#00ff00'}">{{ importResult.conflicts.length }}</div></div></el-col>
+        </el-row>
+        <div v-if="importResult.db_saved != null" class="ohms-dim" style="margin-top: 8px; font-size: 12px;">
+          已入库 <span class="ohms-cyan">{{ importResult.db_saved }}</span> 条信号记录
+        </div>
+
+        <div v-if="importResult.conflicts.length" style="margin-top: 12px;">
+          <div class="ohms-yellow" style="font-size: 12px; font-weight: 600; margin-bottom: 4px;">冲突 ({{ importResult.conflicts.length }})</div>
+          <div v-for="(c, i) in importResult.conflicts.slice(0, 50)" :key="i" class="ohms-yellow" style="font-size: 12px;">⚠ {{ c }}</div>
+          <div v-if="importResult.conflicts.length > 50" class="ohms-dim" style="font-size: 12px;">… 共 {{ importResult.conflicts.length }} 条冲突</div>
+        </div>
+
+        <div v-if="importResult.errors.length" style="margin-top: 12px;">
+          <div class="ohms-red" style="font-size: 12px; font-weight: 600; margin-bottom: 4px;">错误 ({{ importResult.errors.length }})</div>
+          <div v-for="(e, i) in importResult.errors.slice(0, 50)" :key="i" class="ohms-red" style="font-size: 12px;">✗ {{ e }}</div>
+          <div v-if="importResult.errors.length > 50" class="ohms-dim" style="font-size: 12px;">… 共 {{ importResult.errors.length }} 条错误</div>
+        </div>
+
+        <!-- XML 解析报告 -->
+        <div v-if="importResult.report" style="margin-top: 12px; border-top: 1px dashed #222; padding-top: 12px;">
+          <div class="ohms-dim" style="font-size: 12px; margin-bottom: 8px;">
+            解析报告
+            <span class="ohms-green" v-if="importResult.report.total_datasets != null">· DS 数据集 {{ importResult.report.total_datasets }}</span>
+            <span class="ohms-yellow" v-if="importResult.report.duplicate_signals">· 重名信号 {{ importResult.report.duplicate_signals }} (已自动加后缀)</span>
+            <span class="ohms-yellow" v-if="importResult.report.vl_reuse_count">· VL 复用 {{ importResult.report.vl_reuse_count }}</span>
+          </div>
+          <div v-if="importResult.report.protocol_distribution" style="margin-bottom: 6px;">
+            <span class="ohms-dim" style="font-size: 12px;">协议: </span>
+            <el-tag v-for="(v, k) in importResult.report.protocol_distribution" :key="k" size="small" style="margin-right: 6px;">{{ k }} {{ v }}</el-tag>
+          </div>
+          <div v-if="importResult.report.ohms_distribution" style="margin-bottom: 6px;">
+            <span class="ohms-dim" style="font-size: 12px;">OHMS属性: </span>
+            <el-tag v-for="(v, k) in importResult.report.ohms_distribution" :key="k" size="small" type="warning" style="margin-right: 6px;">{{ k }} {{ v }}</el-tag>
+          </div>
+          <div v-if="importResult.report.missing_required && importResult.report.missing_required.length" style="margin-top: 6px;">
+            <div class="ohms-red" style="font-size: 12px;">⚠ 必填字段缺失 {{ importResult.report.missing_required.length }} 处:</div>
+            <div v-for="(m, i) in importResult.report.missing_required.slice(0, 20)" :key="i" class="ohms-yellow" style="font-size: 12px;">  · {{ m }}</div>
+          </div>
+        </div>
+      </div>
+      <div v-else class="ohms-dim" style="text-align: center; padding: 40px;">暂无导入结果</div>
+
+      <!-- 导入日志 -->
+      <div v-if="importLog.length" style="margin-top: 16px; border-top: 1px dashed #222; padding-top: 12px;">
+        <div class="ohms-dim" style="font-size: 12px; font-weight: 600; margin-bottom: 8px;">导入日志 ({{ importLog.length }})</div>
+        <div class="log-list">
+          <div v-for="(l, i) in importLog" :key="i" class="log-item">
+            <span class="log-time ohms-dim">{{ l.timestamp }}</span>
+            <span class="log-step">{{ l.step }}</span>
+            <span class="log-msg" :class="levelClass(l.level)">{{ l.message }}</span>
+          </div>
+        </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
@@ -204,6 +212,7 @@ const icdLoaded = ref(false)
 const importing = ref(false)
 const importResult = ref(null)
 const importLog = ref([])
+const resultDrawerVisible = ref(false)   // 导入结果抽屉开关
 const frames = ref([])
 const selectedFile = ref('')
 const fileInput = ref(null)
@@ -286,6 +295,12 @@ const selectedPath = computed(() => {
   return ''
 })
 
+// 导入异常数 (冲突 + 错误), 用于「导入结果」按钮角标
+const importIssueCount = computed(() => {
+  if (!importResult.value) return 0
+  return (importResult.value.conflicts?.length || 0) + (importResult.value.errors?.length || 0)
+})
+
 const api = (path) => {
   const port = window.location.port === '5173' ? '8443' : window.location.port
   return `http://${window.location.hostname}:${port}${path}`
@@ -332,7 +347,17 @@ const uploadFile = (file) => {
       if (data.status === 'ok') {
         importResult.value = data.result
         importLog.value = data.result.import_log || []
-        ElMessage.success(`ICD导入完成: ${data.result.total_messages}条消息帧, ${data.result.total_signals}个信号`)
+        const res = data.result
+        const baseMsg = `ICD导入完成: ${res.total_messages}条消息帧, ${res.total_signals}个信号`
+        const errCount = res.errors?.length || 0
+        const conflictCount = res.conflicts?.length || 0
+        if (errCount) {
+          ElMessage.error(`${baseMsg}，${errCount} 个错误，请查看「导入结果」`)
+        } else if (conflictCount) {
+          ElMessage.warning(`${baseMsg}，${conflictCount} 个冲突，请查看「导入结果」`)
+        } else {
+          ElMessage.success(baseMsg)
+        }
         fetchAll()
       } else {
         ElMessage.error(data.message || '导入失败')
