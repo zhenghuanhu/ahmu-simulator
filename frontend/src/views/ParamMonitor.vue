@@ -55,6 +55,7 @@
                 :label="p.name"
                 class="pm-check-item pm-check-select"
                 :class="{ 'pm-check-added': selectedParams.includes(p.name) }"
+                :disabled="selectedParams.includes(p.name)"
               >
                 {{ p.name }}
               </el-checkbox>
@@ -553,10 +554,6 @@ onUnmounted(() => {
   border-radius: 50%;
   flex-shrink: 0;
   box-sizing: border-box;
-}
-
-.pm-col-item:hover {
-  background: rgba(0, 212, 255, 0.06);
 }
 
 .pm-col-item.active {
