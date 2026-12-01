@@ -49,6 +49,7 @@
 <script setup>
 import { computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
 import { useWebSocket } from '../composables/useWebSocket'
 import { systemMode, setSystemMode, isPathAllowed, fallbackPath, fetchSystemMode } from '../composables/useSystemMode'
 import { useLabelMode } from '../composables/useUiConfig'
@@ -119,10 +120,10 @@ const isMainMenuAllowed = (key) => {
 
 const isTabAllowed = (path) => isPathAllowed(path)
 
-// 一级菜单点击: LOGOUT 走登出; 其余跳到该组第一个可访问的二级
+// 一级菜单点击: LOGOUT 走注销确认; 其余跳到该组第一个可访问的二级
 const onMainClick = (key) => {
   if (key === 'logout') {
-    logout()
+    onLogout()
     return
   }
   if (!isMainMenuAllowed(key)) return
@@ -163,6 +164,27 @@ watch(() => route.path, (p) => {
     router.push(fallbackPath())
   }
 })
+
+// 注销确认: 弹出 LOGOUT CONFIRMATION 窗口, CONTINUE 注销 / BACK 关闭
+const onLogout = () => {
+  ElMessageBox.confirm(
+    'You have selected to logout of the CMS session.<br/>If you wish to logout then please select the Continue button.',
+    'LOGOUT CONFIRMATION',
+    {
+      confirmButtonText: 'CONTINUE',
+      cancelButtonText: 'BACK',
+      type: 'warning',
+      dangerouslyUseHTMLString: true,
+      closeOnClickModal: false,
+    },
+  )
+    .then(() => {
+      logout()
+    })
+    .catch(() => {
+      // 点击 BACK 或右上角关闭 → 关闭窗口, 不注销
+    })
+}
 
 const logout = () => {
   sessionStorage.removeItem('ahmu_token')
