@@ -3,7 +3,7 @@
     <!-- 标题与操作区 -->
     <div class="ohms-panel" style="margin-bottom: 16px;">
       <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-        <span class="ohms-title" style="font-size: 14px;">ICD MANAGEMENT / ICD管理</span>
+        <span class="ohms-title" style="font-size: 15px;">ICD MANAGEMENT / ICD管理</span>
         <span class="ohms-dim" style="font-size: 12px;">标准格式ICD导入 · 自动解析 · 功能模型生成</span>
         <span style="flex: 1;"></span>
         <span class="ohms-dim">
@@ -487,15 +487,21 @@ onMounted(() => {
   border-radius: 4px;
   padding: 12px;
 }
+/* 消息帧表格: 单元格竖向内边距 +1px (small 尺寸 2px -> 3px, 提升可读性) */
+.frame-panel :deep(.el-table--small .el-table__cell) {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
 .panel-title {
-  font-size: 12px;
-  color: #888;
+  font-size: 13px;
+  color: #aaa;
+  font-weight: 600;
   margin-bottom: 10px;
 }
 .ata-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 .ata-item {
   display: flex;
@@ -504,12 +510,14 @@ onMounted(() => {
   padding: 4px 8px;
   border-radius: 4px;
   border: 1px solid transparent;
+  border-left: 3px solid transparent;
   cursor: pointer;
   text-align: left;
   box-sizing: border-box;
 }
 .ata-ata {
   flex-shrink: 0;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   color: var(--ohms-text);
@@ -525,8 +533,9 @@ onMounted(() => {
   background: rgba(0, 212, 255, 0.06);
 }
 .ata-item-selected {
-  background: rgba(0, 212, 255, 0.12);
+  background: rgba(0, 212, 255, 0.16);
   border-color: #00d4ff;
+  border-left-color: #00d4ff;
 }
 .ata-radio-dot {
   width: 14px;
@@ -553,7 +562,9 @@ onMounted(() => {
   background: #00d4ff;
 }
 .ata-category-list {
-  padding-left: 20px;
+  padding-left: 12px;
+  margin-left: 8px;
+  border-left: 1px solid #2a2a2a;
 }
 .ata-category-item {
   display: flex;
@@ -562,6 +573,7 @@ onMounted(() => {
   padding: 4px 8px;
   border-radius: 4px;
   border: 1px solid transparent;
+  border-left: 3px solid transparent;
   cursor: pointer;
   text-align: left;
   box-sizing: border-box;
@@ -570,8 +582,9 @@ onMounted(() => {
   background: rgba(0, 212, 255, 0.06);
 }
 .ata-category-selected {
-  background: rgba(0, 212, 255, 0.12);
+  background: rgba(0, 212, 255, 0.16);
   border-color: #00d4ff;
+  border-left-color: #00d4ff;
 }
 .ata-category-text {
   font-size: 12px;
@@ -580,7 +593,9 @@ onMounted(() => {
   line-height: 1.4;
 }
 .ata-member-list {
-  padding-left: 20px;
+  padding-left: 12px;
+  margin-left: 8px;
+  border-left: 1px solid #2a2a2a;
 }
 .ata-member-item {
   display: flex;
@@ -589,6 +604,7 @@ onMounted(() => {
   padding: 4px 8px;
   border-radius: 4px;
   border: 1px solid transparent;
+  border-left: 3px solid transparent;
   cursor: pointer;
   text-align: left;
   box-sizing: border-box;
@@ -597,8 +613,9 @@ onMounted(() => {
   background: rgba(0, 212, 255, 0.06);
 }
 .ata-member-selected {
-  background: rgba(0, 212, 255, 0.12);
+  background: rgba(0, 212, 255, 0.16);
   border-color: #00d4ff;
+  border-left-color: #00d4ff;
 }
 .ata-member-text {
   font-size: 12px;
