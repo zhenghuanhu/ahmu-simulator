@@ -16,10 +16,10 @@
         <!-- 左列: ATA System Name / Parameter Display List -->
         <div class="ohms-panel pm-col">
           <div class="pm-col-header">{{ leftColTitle }}</div>
-          <div class="pm-col-body">
+          <div ref="ataBodyRef" class="pm-col-body">
             <template v-if="displayOption === 'ata'">
               <div
-                v-for="a in ataList"
+                v-for="a in pagedAtaList"
                 :key="a.ata"
                 class="pm-col-item"
                 :class="{ active: selectedAta === a.ata }"
@@ -48,8 +48,15 @@
               <div v-if="quickLists.length === 0" class="pm-col-empty">No Parameter Display List</div>
             </template>
           </div>
-          <!-- 左列 footer: Delete / Rename (仅 Parameter Display List 模式) -->
-          <div v-if="displayOption === 'list'" class="pm-col-footer">
+          <!-- 左列 footer: ata 模式分页 / list 模式 Rename + Delete -->
+          <div v-if="displayOption === 'ata'" class="pm-col-footer">
+            <div v-if="ataList.length > 0" class="pm-pager">
+              <el-button size="small" :disabled="ataPage <= 1" @click="ataPage--">◀</el-button>
+              <span class="pm-pager-info">{{ ataPage }} of {{ ataTotalPages }}</span>
+              <el-button size="small" :disabled="ataPage >= ataTotalPages" @click="ataPage++">▶</el-button>
+            </div>
+          </div>
+          <div v-else class="pm-col-footer">
             <el-button size="small" @click="renameList" :disabled="!selectedListId">Rename</el-button>
             <el-button size="small" type="danger" @click="deleteList" :disabled="!selectedListId">Delete</el-button>
           </div>
@@ -58,10 +65,10 @@
         <!-- 中列: Select Parameters to View -->
         <div class="ohms-panel pm-col">
           <div class="pm-col-header">Select Parameters to View</div>
-          <div class="pm-col-body">
+          <div ref="availBodyRef" class="pm-col-body">
             <el-checkbox-group v-model="checkedAvailable" class="pm-check-group">
               <el-checkbox
-                v-for="p in availableParams"
+                v-for="p in pagedAvailableParams"
                 :key="p.name"
                 :label="p.name"
                 class="pm-check-item pm-check-select"
@@ -79,7 +86,11 @@
             <el-checkbox v-model="selectAll" :indeterminate="isIndeterminate" class="pm-check-item">
               all
             </el-checkbox>
-            <span style="flex: 1;"></span>
+            <div v-if="availableParams.length > 0" class="pm-pager">
+              <el-button size="small" :disabled="availPage <= 1" @click="availPage--">◀</el-button>
+              <span class="pm-pager-info">{{ availPage }} of {{ availTotalPages }}</span>
+              <el-button size="small" :disabled="availPage >= availTotalPages" @click="availPage++">▶</el-button>
+            </div>
             <el-button size="small" type="primary" @click="addToSelected" :disabled="checkedAvailable.length === 0">
               Add
             </el-button>
@@ -89,10 +100,10 @@
         <!-- 右列: Selected -->
         <div class="ohms-panel pm-col">
           <div class="pm-col-header">Selected</div>
-          <div class="pm-col-body">
+          <div ref="selectedBodyRef" class="pm-col-body">
             <el-checkbox-group v-model="checkedSelected" class="pm-check-group">
               <el-checkbox
-                v-for="name in selectedParams"
+                v-for="name in pagedSelectedParams"
                 :key="name"
                 :label="name"
                 class="pm-check-item"
@@ -103,6 +114,11 @@
             <div v-if="selectedParams.length === 0" class="pm-col-empty">No selected parameters</div>
           </div>
           <div class="pm-col-footer">
+            <div v-if="selectedParams.length > 0" class="pm-pager">
+              <el-button size="small" :disabled="selectedPage <= 1" @click="selectedPage--">◀</el-button>
+              <span class="pm-pager-info">{{ selectedPage }} of {{ selectedTotalPages }}</span>
+              <el-button size="small" :disabled="selectedPage >= selectedTotalPages" @click="selectedPage++">▶</el-button>
+            </div>
             <el-button size="small" type="danger" @click="removeFromSelected" :disabled="checkedSelected.length === 0">
               Remove
             </el-button>
@@ -131,7 +147,7 @@
             Selected {{ selectedParams.length }} 个参数
           </span>
         </div>
-        <div class="pm-param-list">
+        <div ref="viewBodyRef" class="pm-param-list">
           <!-- 表头 -->
           <div class="pm-param-row pm-param-row-head">
             <span class="pm-param-name">Parameter Name</span>
@@ -139,7 +155,7 @@
             <span class="pm-param-unit">Unit</span>
           </div>
           <!-- 数据行 -->
-          <div v-for="name in selectedParams" :key="name" class="pm-param-row">
+          <div v-for="name in pagedViewParams" :key="name" class="pm-param-row">
             <span class="pm-param-name">{{ name }}</span>
             <span class="pm-param-value" :class="validityClass(realtimeParams[name])">{{ formatValue(realtimeParams[name]) }}</span>
             <span class="pm-param-unit">{{ realtimeParams[name]?.unit || '--' }}</span>
@@ -150,6 +166,11 @@
 
       <!-- 右下角按钮 -->
       <div class="pm-footer">
+        <div v-if="selectedParams.length > 0" class="pm-pager">
+          <el-button size="small" :disabled="viewPage <= 1" @click="viewPage--">◀</el-button>
+          <span class="pm-pager-info">{{ viewPage }} of {{ viewTotalPages }}</span>
+          <el-button size="small" :disabled="viewPage >= viewTotalPages" @click="viewPage++">▶</el-button>
+        </div>
         <el-button size="small" @click="backToSelect">Back</el-button>
         <el-button v-if="!viewPaused" size="small" type="danger" @click="stopView">Stop View</el-button>
         <el-button v-else size="small" type="primary" @click="continueView">Continue</el-button>
@@ -159,7 +180,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useWebSocket } from '../composables/useWebSocket'
 
@@ -227,6 +248,67 @@ const ataName = (ata) => ATA_NAMES[ata] || ''
 // 左列标题: 根据 Select Dispaly Option 动态切换
 const leftColTitle = computed(() =>
   displayOption.value === 'ata' ? 'ATA System Name' : 'Parameter Display List')
+
+// ==================== 列表分页 (动态每页条数, 依据容器可用高度) ====================
+const ataPage = ref(1)
+const availPage = ref(1)
+const selectedPage = ref(1)
+const viewPage = ref(1)
+
+// 动态每页条数 (ResizeObserver 依据容器高度与列表项实际高度计算)
+const ataPageSize = ref(8)
+const availPageSize = ref(8)
+const selectedPageSize = ref(8)
+const viewPageSize = ref(8)
+
+// 列表容器引用
+const ataBodyRef = ref(null)
+const availBodyRef = ref(null)
+const selectedBodyRef = ref(null)
+const viewBodyRef = ref(null)
+
+const ataTotalPages = computed(() => Math.max(1, Math.ceil(ataList.value.length / ataPageSize.value)))
+const availTotalPages = computed(() => Math.max(1, Math.ceil(availableParams.value.length / availPageSize.value)))
+const selectedTotalPages = computed(() => Math.max(1, Math.ceil(selectedParams.value.length / selectedPageSize.value)))
+const viewTotalPages = computed(() => Math.max(1, Math.ceil(selectedParams.value.length / viewPageSize.value)))
+
+const pagedAtaList = computed(() => ataList.value.slice((ataPage.value - 1) * ataPageSize.value, ataPage.value * ataPageSize.value))
+const pagedAvailableParams = computed(() => availableParams.value.slice((availPage.value - 1) * availPageSize.value, availPage.value * availPageSize.value))
+const pagedSelectedParams = computed(() => selectedParams.value.slice((selectedPage.value - 1) * selectedPageSize.value, selectedPage.value * selectedPageSize.value))
+const pagedViewParams = computed(() => selectedParams.value.slice((viewPage.value - 1) * viewPageSize.value, viewPage.value * viewPageSize.value))
+
+// 页码越界自动修正
+watch(ataTotalPages, (t) => { if (ataPage.value > t) ataPage.value = t })
+watch(availTotalPages, (t) => { if (availPage.value > t) availPage.value = t })
+watch(selectedTotalPages, (t) => { if (selectedPage.value > t) selectedPage.value = t })
+watch(viewTotalPages, (t) => { if (viewPage.value > t) viewPage.value = t })
+
+// 动态每页条数: 监听容器尺寸变化, 按「可用高度 / 列表项实际占位」重新适配
+function observePageSize(bodyRef, sizeRef, itemSelector) {
+  let observer = null
+  const recalc = () => {
+    const el = bodyRef.value
+    if (!el) return
+    const item = el.querySelector(itemSelector)
+    let itemH = 32
+    if (item) {
+      itemH = item.offsetHeight + parseFloat(getComputedStyle(item).marginBottom || '0')
+    }
+    const size = Math.max(1, Math.floor(el.clientHeight / Math.max(1, itemH)))
+    if (size !== sizeRef.value) sizeRef.value = size
+  }
+  onMounted(() => {
+    recalc()
+    observer = new ResizeObserver(recalc)
+    if (bodyRef.value) observer.observe(bodyRef.value)
+  })
+  onUnmounted(() => { if (observer) observer.disconnect() })
+}
+
+observePageSize(ataBodyRef, ataPageSize, '.pm-col-item')
+observePageSize(availBodyRef, availPageSize, '.pm-check-item')
+observePageSize(selectedBodyRef, selectedPageSize, '.pm-check-item')
+observePageSize(viewBodyRef, viewPageSize, '.pm-param-row')
 
 const api = (path) => {
   const port = window.location.port === '5173' ? '8443' : window.location.port
@@ -682,11 +764,32 @@ onUnmounted(() => {
   text-align: center;
 }
 
+/* 分页控件 (◀ 1 of 1 ▶, 相对列表居中, 箭头按钮自适应尺寸) */
+.pm-pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.pm-pager .el-button {
+  padding: 4px 10px !important;
+  min-height: auto !important;
+}
+
+.pm-pager-info {
+  color: #ddd;
+  font-size: var(--pm-fs-body);
+  min-width: 48px;
+  text-align: center;
+}
+
 /* 中列/右列 checkbox 列表 */
 .pm-check-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .pm-check-item {
@@ -754,7 +857,7 @@ onUnmounted(() => {
 .pm-param-row {
   display: flex;
   align-items: center;
-  padding: 8px 14px;
+  padding: 6px 14px;
   border-bottom: 1px solid #222;
 }
 
