@@ -15,7 +15,13 @@
       <div class="pm-three-col">
         <!-- 左列: ATA System Name / Parameter Display List -->
         <div class="ohms-panel pm-col">
-          <div class="pm-col-header">{{ leftColTitle }}</div>
+          <div class="pm-col-header" :class="{ 'pm-col-header-list': displayOption === 'list' }">
+            <template v-if="displayOption === 'ata'">{{ leftColTitle }}</template>
+            <template v-else>
+              <span class="pm-list-header-name">Display List Name</span>
+              <span class="pm-list-header-date">Date Created</span>
+            </template>
+          </div>
           <div ref="ataBodyRef" class="pm-col-body">
             <template v-if="displayOption === 'ata'">
               <div
@@ -30,11 +36,6 @@
               <div v-if="ataList.length === 0" class="pm-col-empty">No ATA System</div>
             </template>
             <template v-else>
-              <!-- 两列表头 -->
-              <div class="pm-list-header">
-                <span class="pm-list-header-name">Display List Name</span>
-                <span class="pm-list-header-date">Date Created</span>
-              </div>
               <div
                 v-for="ql in quickLists"
                 :key="ql.id"
@@ -704,6 +705,26 @@ onUnmounted(() => {
   font-weight: bold;
 }
 
+/* list 模式列标题: 两列对齐列表项(名称/日期) */
+.pm-col-header-list {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+}
+.pm-col-header-list::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.pm-col-header-list .pm-list-header-name {
+  flex: 1;
+  margin-left: 8px;
+}
+.pm-col-header-list .pm-list-header-date {
+  flex-shrink: 0;
+}
+
 .pm-col-body {
   flex: 1;
   overflow-y: auto;
@@ -772,20 +793,7 @@ onUnmounted(() => {
 }
 
 /* 两列表头 (对齐列表项的名称/日期列) */
-.pm-list-header {
-  display: flex;
-  align-items: center;
-  padding: 6px 12px;
-  border-bottom: 1px solid #555;
-  font-size: var(--pm-fs-aux);
-  color: #888;
-}
-.pm-list-header::before {
-  content: '';
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
-}
+/* 列表头列名样式 (用于 pm-col-header-list 两列对齐) */
 .pm-list-header-name {
   flex: 1;
   overflow: hidden;
@@ -814,8 +822,8 @@ onUnmounted(() => {
 }
 
 .pm-pager .el-button {
-  padding: 4px 10px !important;
-  min-height: auto !important;
+  padding: 0 10px !important;
+  min-height: 32px !important;
 }
 
 .pm-pager-info {
