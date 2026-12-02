@@ -25,7 +25,7 @@
                 :class="{ active: selectedAta === a.ata }"
                 @click="onSelectAta(a.ata)"
               >
-                {{ a.ata }} {{ ataName(a.ata).toUpperCase() }}
+                <span class="pm-ata-text">{{ a.ata }} {{ ataName(a.ata).toUpperCase() }}</span>
               </div>
               <div v-if="ataList.length === 0" class="pm-col-empty">No ATA System</div>
             </template>
@@ -180,7 +180,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useWebSocket } from '../composables/useWebSocket'
 
@@ -283,32 +283,64 @@ watch(availTotalPages, (t) => { if (availPage.value > t) availPage.value = t })
 watch(selectedTotalPages, (t) => { if (selectedPage.value > t) selectedPage.value = t })
 watch(viewTotalPages, (t) => { if (viewPage.value > t) viewPage.value = t })
 
-// 动态每页条数: 监听容器尺寸变化, 按「可用高度 / 列表项实际占位」重新适配
-function observePageSize(bodyRef, sizeRef, itemSelector) {
+// 动态每页条数: 监听容器尺寸 + 列表数据变化, 按「可用高度 / 列表项实际占位」重新适配
+function observePageSize(bodyRef, sizeRef, itemSelector, dataRef) {
   let observer = null
-  const recalc = () => {
+  const recalc = (entry) => {
     const el = bodyRef.value
     if (!el) return
-    const item = el.querySelector(itemSelector)
+    const items = el.querySelectorAll(itemSelector)
     let itemH = 32
-    if (item) {
-      itemH = item.offsetHeight + parseFloat(getComputedStyle(item).marginBottom || '0')
+    if (items.length >= 2) {
+      // 用相邻两项的 offsetTop 差值作为实际行高(含间距), 避免溢出
+      itemH = items[1].offsetTop - items[0].offsetTop
+    } else if (items.length === 1) {
+      itemH = items[0].offsetHeight + 4
     }
-    const size = Math.max(1, Math.floor(el.clientHeight / Math.max(1, itemH)))
+    // 可用高度: 优先用 ResizeObserver entry.contentRect.height(不含 padding); 无 entry 时用 clientHeight 减 padding
+    let usable
+    if (entry) {
+      usable = entry.contentRect.height
+    } else {
+      const cs = getComputedStyle(el)
+      usable = el.clientHeight - parseFloat(cs.paddingTop || '0') - parseFloat(cs.paddingBottom || '0')
+    }
+    // 减去列表项之前的顶部占用(如表头): 第一个项相对容器的顶部偏移
+    if (items.length >= 1) {
+      const topOffset = items[0].getBoundingClientRect().top - el.getBoundingClientRect().top
+      if (topOffset > 0) usable -= topOffset
+    }
+    const size = Math.max(1, Math.floor(usable / Math.max(1, itemH)) - 1)
     if (size !== sizeRef.value) sizeRef.value = size
   }
-  onMounted(() => {
-    recalc()
-    observer = new ResizeObserver(recalc)
+  const startObserve = () => {
+    if (observer) observer.disconnect()
+    observer = new ResizeObserver((entries) => recalc(entries[0]))
     if (bodyRef.value) observer.observe(bodyRef.value)
-  })
+  }
+  // 监听 bodyRef 变化(v-if 切换导致元素出现/消失), 元素出现时重新测量并 observe
+  watch(bodyRef, (el) => {
+    if (el) {
+      nextTick(() => {
+        recalc()
+        startObserve()
+      })
+    } else if (observer) {
+      observer.disconnect()
+      observer = null
+    }
+  }, { immediate: true })
+  // 监听列表数据变化(增删项), 待 DOM 更新后重新测量行高并适配每页条数
+  if (dataRef) {
+    watch(dataRef, () => { nextTick(recalc) })
+  }
   onUnmounted(() => { if (observer) observer.disconnect() })
 }
 
-observePageSize(ataBodyRef, ataPageSize, '.pm-col-item')
-observePageSize(availBodyRef, availPageSize, '.pm-check-item')
-observePageSize(selectedBodyRef, selectedPageSize, '.pm-check-item')
-observePageSize(viewBodyRef, viewPageSize, '.pm-param-row')
+observePageSize(ataBodyRef, ataPageSize, '.pm-col-item', ataList)
+observePageSize(availBodyRef, availPageSize, '.pm-check-item', availableParams)
+observePageSize(selectedBodyRef, selectedPageSize, '.pm-check-item', selectedParams)
+observePageSize(viewBodyRef, viewPageSize, '.pm-param-row:not(.pm-param-row-head)', selectedParams)
 
 const api = (path) => {
   const port = window.location.port === '5173' ? '8443' : window.location.port
@@ -689,7 +721,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 6px 12px;
   margin-bottom: 2px;
   border: 1px solid transparent;
   border-radius: 3px;
@@ -697,6 +729,14 @@ onUnmounted(() => {
   font-size: var(--pm-fs-body);
   color: #ddd;
   outline: none;
+}
+
+/* ATA 文本占满列宽, 超长省略 */
+.pm-ata-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 左列选择项: 白色实心圆指示器 (未选中无青色边框) */
@@ -735,7 +775,7 @@ onUnmounted(() => {
 .pm-list-header {
   display: flex;
   align-items: center;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border-bottom: 1px solid #555;
   font-size: var(--pm-fs-aux);
   color: #888;
@@ -795,12 +835,15 @@ onUnmounted(() => {
 .pm-check-item {
   margin-right: 0;
   height: auto;
+  min-height: 28px;  /* 统一行高 */
+  display: flex;
+  align-items: center;
 }
 
 .pm-check-item :deep(.el-checkbox__label) {
   font-size: var(--pm-fs-body);
   white-space: normal;
-  color: #ffffff;  /* 默认白色 */
+  color: #ddd;  /* 默认浅灰, 与其他列表名称一致 */
 }
 
 /* 勾选后字体变青色 (中列 + Selected 列统一) */
@@ -857,7 +900,7 @@ onUnmounted(() => {
 .pm-param-row {
   display: flex;
   align-items: center;
-  padding: 6px 14px;
+  padding: 6px 12px;
   border-bottom: 1px solid #222;
 }
 
