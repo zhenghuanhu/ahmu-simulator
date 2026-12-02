@@ -131,17 +131,18 @@
             Selected {{ selectedParams.length }} 个参数
           </span>
         </div>
-        <div class="pm-grid">
-          <div v-for="name in selectedParams" :key="name" class="pm-card" :class="validityBorder(realtimeParams[name])">
-            <div class="pm-card-name">{{ name }}</div>
-            <div class="pm-card-value" :class="validityClass(realtimeParams[name])">
-              {{ formatValue(realtimeParams[name]) }}
-              <span class="pm-card-unit">{{ realtimeParams[name]?.unit }}</span>
-            </div>
-            <div class="pm-card-meta">
-              ATA {{ realtimeParams[name]?.ata || paramAta(name) }}
-              · <span :class="validityClass(realtimeParams[name])">{{ validityText(realtimeParams[name]?.validity) }}</span>
-            </div>
+        <div class="pm-param-list">
+          <!-- 表头 -->
+          <div class="pm-param-row pm-param-row-head">
+            <span class="pm-param-name">Parameter Name</span>
+            <span class="pm-param-value">Value</span>
+            <span class="pm-param-unit">Unit</span>
+          </div>
+          <!-- 数据行 -->
+          <div v-for="name in selectedParams" :key="name" class="pm-param-row">
+            <span class="pm-param-name">{{ name }}</span>
+            <span class="pm-param-value" :class="validityClass(realtimeParams[name])">{{ formatValue(realtimeParams[name]) }}</span>
+            <span class="pm-param-unit">{{ realtimeParams[name]?.unit || '--' }}</span>
           </div>
           <div v-if="selectedParams.length === 0" class="pm-empty">未选择参数</div>
         </div>
@@ -226,8 +227,6 @@ const ataName = (ata) => ATA_NAMES[ata] || ''
 // 左列标题: 根据 Select Dispaly Option 动态切换
 const leftColTitle = computed(() =>
   displayOption.value === 'ata' ? 'ATA System Name' : 'Parameter Display List')
-
-const paramAta = (name) => paramMap.value[name]?.ata || ''
 
 const api = (path) => {
   const port = window.location.port === '5173' ? '8443' : window.location.port
@@ -494,20 +493,6 @@ const validityClass = (p) => ({
   'ohms-cyan': !p?.validity || p?.validity === 'valid',
 })
 
-const validityBorder = (p) => ({
-  'pm-border-warn': p?.validity && p.validity !== 'valid',
-})
-
-const validityText = (v) => {
-  const map = {
-    valid: 'Valid',
-    unavailable: 'unavailable',
-    out_of_range: 'Out of Range',
-    invalid: 'Invalid',
-  }
-  return map[v] || 'Valid'
-}
-
 onMounted(() => {
   fetchAtas()
   fetchQuickLists()
@@ -759,45 +744,60 @@ onUnmounted(() => {
   background: #1f1f1f;
 }
 
-.pm-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
-  padding: 14px;
+.pm-param-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  flex: 1;
 }
 
-.pm-card {
-  background: #000;
-  border: 1px solid #888;
-  padding: 12px;
+.pm-param-row {
+  display: flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-bottom: 1px solid #222;
 }
 
-.pm-card-name {
-  color: #ccc;
-  font-size: var(--pm-fs-body);
-  word-break: break-word;
+.pm-param-row:last-child {
+  border-bottom: none;
 }
 
-.pm-card-value {
-  font-size: 22px;
+.pm-param-row-head {
+  background: #1f1f1f;
+  border-bottom: 1px solid #555;
+}
+
+.pm-param-row-head .pm-param-name,
+.pm-param-row-head .pm-param-value,
+.pm-param-row-head .pm-param-unit {
+  font-size: var(--pm-fs-aux);
+  color: #888;
   font-weight: bold;
-  margin-top: 6px;
 }
 
-.pm-card-unit {
+.pm-param-name {
+  flex: 1;
+  text-align: left;
+  font-size: var(--pm-fs-body);
+  color: #ddd;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pm-param-value {
+  flex: 0 0 140px;
+  text-align: right;
+  font-size: var(--pm-fs-value);
+  font-weight: bold;
+}
+
+.pm-param-unit {
+  flex: 0 0 80px;
+  text-align: left;
   font-size: var(--pm-fs-aux);
-  font-weight: normal;
-  margin-left: 4px;
-}
-
-.pm-card-meta {
   color: #777;
-  font-size: var(--pm-fs-aux);
-  margin-top: 6px;
-}
-
-.pm-border-warn {
-  border-color: #ff8800;
+  padding-left: 12px;
 }
 
 .pm-empty {
