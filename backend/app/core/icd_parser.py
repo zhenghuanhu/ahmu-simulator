@@ -545,14 +545,13 @@ class ICDParser:
 
     @staticmethod
     def _is_equipment(name: str) -> bool:
-        """判断成员系统是否为装备 (硬件 LRU)
+        """判断成员系统是否为装备/应用组件 (应展示为成员系统)
 
-        XML 的 MemberSystem 分两类:
-        - 装备/硬件 LRU: Name 以 HF_ 前缀 (如 HF_FCM_1、HF_AFTBBSOV1)
-        - 应用分区/软件应用: 运行于 APR/RDCU/RSU 的 APP_*/NSM_*/RSU_*/DLC_* 等
-        成员系统数量只统计装备, 应用分区不作为独立成员系统。
+        - Member_System 格式: 装备 Name 以 HF_ 前缀 (如 HF_FCM_1)
+        - CFX 格式: A653ApplicationComponent 应用组件以 APP_ 前缀 (如 APP_FMS_CORE_1)
+        两者均作为成员系统展示; 其余软件分区(NSM_/RSU_/DLC_ 等)不作为独立成员系统。
         """
-        return name.startswith("HF_")
+        return name.startswith("HF_") or name.startswith("APP_")
 
     def get_all_members(self) -> list[str]:
         """获取所有装备成员系统列表 (排除应用分区)"""

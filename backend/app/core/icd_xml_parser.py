@@ -20,6 +20,7 @@ ICD XML 解析引擎 (Member_System_all_sender_icd_v6_1_1.xml)
 """
 from __future__ import annotations
 import os
+import re
 import xml.etree.ElementTree as ET
 from collections import Counter
 from typing import Any, Optional
@@ -86,6 +87,15 @@ DP_OPTIONAL_ATTRS = (
 # 结构性/占位信号 (帧同步/填充/保留/校验), 重名属正常现象, 不算冲突
 STRUCTURAL_DATAFORMATS = {
     "PAD", "A664_FSB", "RESV", "SPAR", "A429PARITY", "A429SDI", "CRC",
+}
+
+# ARINC429 标准字段位宽 (CFX 格式 DP 无显式位宽, 按 A429 标准字段推断)
+A429_STANDARD_FIELD_BITS = {
+    "LABEL": 8,
+    "SDI": 2,
+    "SSM": 2,
+    "PARITY": 1,
+    "PAD": 0,
 }
 
 
@@ -508,10 +518,194 @@ class XmlIcdParser:
         if model.frames:
             self.member_models[name] = model
 
+    # ==================== CFX 格式处理 (A653ApplicationComponent) ====================
+
+    def _extract_cfx_signal(self, dp: ET.Element, member: str, frame_name: str,
+                            protocol: str, word_name: str = "") -> Optional[SignalDef]:
+        """从 CFX 格式 DP 提取信号定义
+
+        CFX 格式 DP 仅含 Name/Guid/NameDef/GuidDef/CodedSet,
+        无 DataFormatType/ParameterSize/BitOffsetWithinDS 等字段。
+        位宽按 ARINC429 标准字段推断 (LABEL/SDI/SSM/Parity), 其余默认 1 位。
+        """
+        name = dp.get("Name", "").strip()
+        if not name:
+            self.missing_required.append(f"{member}/{frame_name}: DP 缺少 Name")
+            return None
+
+        full_name = f"{word_name}.{name}" if word_name else name
+        upper = name.upper()
+
+        # 位宽推断: ARINC429 标准字段固定位宽, 其余默认 1 位
+        bit_length = A429_STANDARD_FIELD_BITS.get(upper, 1)
+        # 类型推断: PAD=填充, LABEL/SDI/SSM/Parity=不透明, 数据字段=不透明
+        if upper == "PAD":
+            data_type, data_format_type = "pad", "PAD"
+        elif upper in ("LABEL", "SDI", "SSM", "PARITY"):
+            data_type, data_format_type = "opaque", upper
+        else:
+            data_type, data_format_type = "opaque", ""
+
+        coded_set = (dp.get("CodedSet") or "").strip()
+        self.dataformat_distribution[data_format_type or "UNKNOWN"] += 1
+
+        return SignalDef(
+            name=full_name,
+            bit_offset=0,
+            bit_length=bit_length,
+            resolution=1.0,
+            offset=0.0,
+            unit="",
+            min_val=None,
+            max_val=None,
+            data_type=data_type,
+            data_format_type=data_format_type,
+            byte_offset=0,
+            ds_bit_offset=0,
+            lsb_res=None,
+            multiplier=None,
+            ohms_attribute="",
+            one_state=coded_set,
+            zero_state="",
+            label=None,
+        )
+
+    def _process_cfx_a429_word(self, word: ET.Element, member: str,
+                               frame_name: str, frame: MessageFrame) -> None:
+        """处理 CFX A429Word (嵌套在 DS 内, 提取 DP)"""
+        word_name = word.get("Name", "").strip()
+        for dp in word.findall("DP"):
+            sig = self._extract_cfx_signal(dp, member, frame_name, "A429", word_name)
+            if sig is None:
+                continue
+            self._add_signal(frame, sig)
+
+    def _process_cfx_a664_message(self, msg: ET.Element, member: str, port_name: str,
+                                  member_model: MemberModel) -> None:
+        """处理 CFX A664Message (DS -> A429Word/DP)"""
+        msg_name = msg.get("Name", "").strip()
+        if not msg_name:
+            self.errors.append(f"{member}: A664Message 缺少 Name")
+            return
+
+        vl_id = _to_int(msg.get("VLID"))
+
+        message_id = f"{member}-{msg_name}"
+        if message_id in self._seen_message_ids:
+            self.conflicts.append(f"重复消息: {message_id}")
+            return
+        self._seen_message_ids.add(message_id)
+
+        if vl_id is not None and vl_id in self._seen_vl_ids:
+            self.vl_reuse_count += 1
+        elif vl_id is not None:
+            self._seen_vl_ids.add(vl_id)
+
+        frame = MessageFrame(
+            message_id=message_id,
+            member_system=member,
+            database_name="",
+            frame_name=msg_name,
+            protocol="A664",
+            vl_id=vl_id,
+            port_name=port_name,
+        )
+
+        for ds in msg.findall("DS"):
+            self.total_datasets += 1
+            ds_name = ds.get("Name", "").strip()
+            frame.ds_list.append({"name": ds_name, "byte_offset": 0, "size": 0})
+
+            # A429Word (A429 over A664, 嵌套在 DS 内)
+            for word in ds.findall("A429Word"):
+                self._process_cfx_a429_word(word, member, msg_name, frame)
+            # 纯 A664 DP
+            for dp in ds.findall("DP"):
+                sig = self._extract_cfx_signal(dp, member, msg_name, "A664")
+                if sig is None:
+                    continue
+                self._add_signal(frame, sig)
+
+        if frame.signals:
+            member_model.add_frame(frame)
+            self.total_messages += 1
+            self.protocol_distribution["A664"] += 1
+
+    def _process_cfx_rp(self, rp: ET.Element, member: str, port_name: str,
+                        member_model: MemberModel) -> None:
+        """处理 CFX RP (接收参数): 提取 Pub_Ref 引用的源信号"""
+        rp_name = rp.get("Name", "").strip()
+        if not rp_name:
+            return
+
+        frame = MessageFrame(
+            message_id=f"{member}-{rp_name}",
+            member_system=member,
+            database_name="",
+            frame_name=rp_name,
+            protocol="A664",
+            port_name=port_name,
+        )
+
+        for pub_ref in rp.findall("Pub_Ref"):
+            src_name = pub_ref.get("SrcName", "").strip()
+            if not src_name:
+                continue
+            sig_short = src_name.split(".")[-1] if "." in src_name else src_name
+            sig = SignalDef(
+                name=f"{rp_name}.{sig_short}",
+                bit_offset=0,
+                bit_length=1,
+                resolution=1.0,
+                data_type="opaque",
+                data_format_type="REF",
+                one_state=src_name,  # 完整源引用保存在 one_state 便于追溯
+            )
+            self._add_signal(frame, sig)
+
+        if frame.signals:
+            member_model.add_frame(frame)
+            self.total_messages += 1
+            self.protocol_distribution["A664"] += 1
+
+    def _process_cfx_component(self, component: ET.Element, ata: str = "") -> None:
+        """处理 CFX A653ApplicationComponent (应用组件 = 成员系统)"""
+        name = component.get("Name", "").strip()
+        if not name:
+            self.errors.append("A653ApplicationComponent 缺少 Name 属性")
+            return
+
+        model = MemberModel(name)
+        self.total_members += 1
+        self._member_namedef[name] = component.get("NameDef", "").strip()
+        if ata:
+            self._member_ata[name] = ata
+
+        # 遍历端口 (A653SamplingPort / A653QueuingPort)
+        for port in list(component):
+            port_tag = port.tag
+            if port_tag not in ("A653SamplingPort", "A653QueuingPort"):
+                continue
+            port_name = port.get("Name", "").strip()
+            self.port_distribution[port_tag] += 1
+
+            for msg in port.findall("A664Message"):
+                self._process_cfx_a664_message(msg, name, port_name, model)
+            for rp in port.findall("RP"):
+                self._process_cfx_rp(rp, name, port_name, model)
+
+        if model.frames:
+            self.member_models[name] = model
+
     # ==================== 主入口 ====================
 
     def parse(self, file_path: str) -> dict:
-        """解析 XML ICD 文件, 返回完整结果"""
+        """解析 XML ICD 文件, 返回完整结果
+
+        自动识别两种格式:
+        - Member_System (根节点 MemberSystems -> MemberSystem)
+        - CFX (根节点 A653ApplicationComponent)
+        """
         if not os.path.exists(file_path):
             return {"status": "error", "message": f"文件不存在: {file_path}"}
 
@@ -519,14 +713,28 @@ class XmlIcdParser:
         logger.info(f"开始解析 XML ICD: {os.path.basename(file_path)} ({file_size/1024/1024:.1f} MB)")
 
         try:
-            # 流式解析: 逐 MemberSystem 处理并释放
-            for event, elem in ET.iterparse(file_path, events=("end",)):
-                if elem.tag == "MemberSystem":
-                    self._process_member(elem)
-                    elem.clear()
+            # 探测根节点格式
+            format_kind = self._detect_format(file_path)
+            if format_kind == "cfx":
+                # CFX 格式: 从文件路径提取 ATA 章节号 (如 'ATA 34 FMS' -> '34')
+                ata = self._extract_ata_from_path(file_path)
+                for event, elem in ET.iterparse(file_path, events=("end",)):
+                    if elem.tag == "A653ApplicationComponent":
+                        self._process_cfx_component(elem, ata)
+                        elem.clear()
+            else:
+                # Member_System 格式: 逐 MemberSystem 处理并释放
+                for event, elem in ET.iterparse(file_path, events=("end",)):
+                    if elem.tag == "MemberSystem":
+                        self._process_member(elem)
+                        elem.clear()
         except ET.ParseError as e:
             self.errors.append(f"XML 解析错误: {e}")
             return {"status": "error", "message": f"XML 解析失败: {e}", "report": self._build_report()}
+
+        # 空解析告警 (格式不识别或结构为空)
+        if self.total_members == 0 and self.total_messages == 0:
+            self.warnings.append("未解析到任何成员系统/消息, 请确认 ICD 文件格式")
 
         logger.info(
             f"XML ICD 解析完成: {self.total_members} 成员, {self.total_messages} 消息, "
@@ -541,6 +749,22 @@ class XmlIcdParser:
             "member_namedef": self._member_namedef,
             "report": self._build_report(),
         }
+
+    @staticmethod
+    def _detect_format(file_path: str) -> str:
+        """探测 ICD XML 根节点, 返回 'cfx' 或 'member_system'"""
+        try:
+            for event, elem in ET.iterparse(file_path, events=("start",)):
+                return "cfx" if elem.tag == "A653ApplicationComponent" else "member_system"
+        except ET.ParseError:
+            return "member_system"
+        return "member_system"
+
+    @staticmethod
+    def _extract_ata_from_path(file_path: str) -> str:
+        """从 CFX 文件路径提取 ATA 章节号 (如 'ATA 34 FMS' -> '34')"""
+        m = re.search(r"ATA\s+(\d+)", file_path)
+        return m.group(1) if m else ""
 
     def _build_report(self) -> dict:
         """构建解析结果报告"""
