@@ -206,9 +206,10 @@ def start_server():
     threading.Thread(target=delayed_open_browser, daemon=True).start()
 
     # 启动uvicorn
+    # 经 run_server.py 启动: 在 Windows 上先设置 SelectorEventLoop, 再启动 uvicorn,
+    # 修复默认 ProactorEventLoop 不支持 loop.sock_recvfrom 导致的 UDP 接收循环崩溃。
     cmd = [
-        str(VENV_PYTHON), "-m", "uvicorn", "app.main:app",
-        "--host", "127.0.0.1", "--port", "8443",
+        str(VENV_PYTHON), "run_server.py",
     ]
     os.chdir(str(BACKEND_DIR))
     subprocess.run(cmd)

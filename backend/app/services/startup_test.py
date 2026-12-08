@@ -110,7 +110,7 @@ class StartupTestService:
             self._rx_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self._rx_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             self._rx_sock.bind((self._recv_host, self._recv_port))
-            self._rx_sock.setblocking(False)
+            self._rx_sock.setblocking(True)  # 阻塞模式: 配合 run_in_executor 在线程中阻塞收包
             self._send_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             logger.info(f"[StartupTest] UDP 监听 {self._recv_host}:{self._recv_port}, "
                         f"发送到 127.0.0.1:{self._send_port}")
@@ -143,7 +143,7 @@ class StartupTestService:
         loop = asyncio.get_event_loop()
         while self._running and self._rx_sock:
             try:
-                data, addr = await loop.sock_recvfrom(self._rx_sock, 65535)
+                data, addr = await loop.run_in_executor(None, self._rx_sock.recvfrom, 65535)
                 msg = decode_message(data)
                 if not msg:
                     logger.warning(f"[StartupTest] 无法解析成员消息: {data[:80]!r}")

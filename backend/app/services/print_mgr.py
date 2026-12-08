@@ -120,7 +120,7 @@ class PrintService:
             self._recv_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self._recv_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             self._recv_sock.bind((self._recv_host, self._recv_port))
-            self._recv_sock.setblocking(False)
+            self._recv_sock.setblocking(True)  # 阻塞模式: 配合 run_in_executor 在线程中阻塞收包
             logger.info(f"[Print] UDP 接收已监听: {self._recv_host}:{self._recv_port}")
         except OSError as e:
             logger.error(f"[Print] UDP socket 初始化失败: {e}")
@@ -185,7 +185,7 @@ class PrintService:
         loop = asyncio.get_event_loop()
         while self._running and self._recv_sock:
             try:
-                data, addr = await loop.sock_recvfrom(self._recv_sock, 65535)
+                data, addr = await loop.run_in_executor(None, self._recv_sock.recvfrom, 65535)
                 self._handle_feedback(data, addr)
             except asyncio.CancelledError:
                 break
@@ -218,7 +218,7 @@ class PrintService:
         if not self._send_sock:
             raise RuntimeError("打印发送 socket 未初始化")
         loop = asyncio.get_event_loop()
-        await loop.sock_sendto(self._send_sock, data, ("127.0.0.1", self._send_port))
+        await loop.run_in_executor(None, self._send_sock.sendto, data, ("127.0.0.1", self._send_port))
 
     async def _wait_feedback(self, expect_type: str, timeout: float) -> Optional[dict]:
         """从反馈队列取反馈, 直到匹配期望类型 (非匹配的丢弃, 带超时)"""

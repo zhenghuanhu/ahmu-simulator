@@ -201,7 +201,7 @@ class AircraftStatusService:
             self._rx_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self._rx_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             self._rx_sock.bind((self._rx_host, self._rx_port))
-            self._rx_sock.setblocking(False)
+            self._rx_sock.setblocking(True)  # 阻塞模式: 配合 run_in_executor 在线程中阻塞收包
             self._send_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             logger.info(f"[AircraftStatus] UDP 接收已监听: {self._rx_host}:{self._rx_port}, "
                         f"回传: 127.0.0.1:{self._send_port}")
@@ -224,7 +224,7 @@ class AircraftStatusService:
         loop = asyncio.get_event_loop()
         while self._running and self._rx_sock:
             try:
-                data, addr = await loop.sock_recvfrom(self._rx_sock, 65535)
+                data, addr = await loop.run_in_executor(None, self._rx_sock.recvfrom, 65535)
                 self._handle_rx_message(data, addr)
             except asyncio.CancelledError:
                 break

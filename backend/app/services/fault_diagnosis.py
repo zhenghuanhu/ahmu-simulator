@@ -340,7 +340,7 @@ class FaultDiagnosisService:
             self._rx_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self._rx_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             self._rx_sock.bind((self._rx_host, self._rx_port))
-            self._rx_sock.setblocking(False)
+            self._rx_sock.setblocking(True)  # 阻塞模式: 配合 run_in_executor 在线程中阻塞收包
             logger.info(f"[FaultDiagnosis] 故障/失效 ICD 报告 UDP 接收已监听: "
                         f"{self._rx_host}:{self._rx_port}")
         except OSError as e:
@@ -360,7 +360,7 @@ class FaultDiagnosisService:
         loop = asyncio.get_event_loop()
         while self._running and self._rx_sock:
             try:
-                data, addr = await loop.sock_recvfrom(self._rx_sock, 65535)
+                data, addr = await loop.run_in_executor(None, self._rx_sock.recvfrom, 65535)
                 await self._handle_fault_message(data)
             except asyncio.CancelledError:
                 break

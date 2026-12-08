@@ -103,7 +103,7 @@ class ACARSService:
             self._recv_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self._recv_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             self._recv_sock.bind((self._recv_host, self._recv_port))
-            self._recv_sock.setblocking(False)
+            self._recv_sock.setblocking(True)  # 阻塞模式: 配合 run_in_executor 在线程中阻塞收包
             logger.info(f"[ACARS] UDP 接收已监听: {self._recv_host}:{self._recv_port}")
         except OSError as e:
             logger.error(f"[ACARS] UDP socket 初始化失败: {e}")
@@ -126,7 +126,7 @@ class ACARSService:
         if not self._send_sock:
             return
         loop = asyncio.get_event_loop()
-        await loop.sock_sendto(self._send_sock, data, ("127.0.0.1", self._send_port))
+        await loop.run_in_executor(None, self._send_sock.sendto, data, ("127.0.0.1", self._send_port))
         self._tx_count += 1
 
     async def _recv_loop(self):
@@ -134,7 +134,7 @@ class ACARSService:
         loop = asyncio.get_event_loop()
         while self._running and self._recv_sock:
             try:
-                data, addr = await loop.sock_recvfrom(self._recv_sock, 65535)
+                data, addr = await loop.run_in_executor(None, self._recv_sock.recvfrom, 65535)
                 self._rx_count += 1
                 await self._handle_frame(data, addr)
             except asyncio.CancelledError:

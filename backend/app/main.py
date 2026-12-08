@@ -25,6 +25,15 @@ from app.core.shared_memory import shm_channel
 from app.database import init_database
 from app.api.routes import router as api_router
 
+# Windows 上显式使用 SelectorEventLoop, 与 Linux 默认一致, 规避 Proactor
+# 与裸 socket/select 系 API 的兼容差异。
+# 注意: 各服务 UDP 收发已改用 loop.run_in_executor() (Python 3.8 移除了
+# loop.sock_recvfrom/sock_sendto), 此处 policy 设置为兼容性兜底。
+# start.py 走 run_server.py 启动, 已在 uvicorn 前设置; 此处兜底覆盖
+# 直接运行 `python -m app.main` 的场景。
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
