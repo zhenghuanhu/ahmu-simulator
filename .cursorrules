@@ -1,0 +1,52 @@
+# .cursorrules — AHMU 仿真器 AI 编程规则
+
+> 本文件定义 AI 编码助手在本项目内的细节约束。修改代码时请同时遵守 `AGENTS.md`（项目说明书）。
+
+## 代码风格
+
+- 使用 4 个空格缩进（不使用 Tab）。
+- 行宽不超过 120 字符。
+- 函数长度不超过 50 行，超过则按职责拆分。
+- 每个公开函数必须有 docstring，格式：`Args` / `Returns` / `Raises`（无参可省略 Args）。
+- 注释使用简体中文，代码标识符使用英文。
+
+## 命名规范
+
+- 变量、函数：`snake_case`
+- 类名：`PascalCase`
+- 常量：`UPPER_SNAKE_CASE`
+- 私有成员（方法、属性）：以下划线 `_` 开头
+- 数据库表名 / 字段名：`snake_case`
+
+## 错误处理
+
+- 禁止使用裸 `except`，必须捕获具体异常类型（如 `except OSError`、`except ValueError`）。
+- 错误信息必须包含上下文（说明是哪个操作、哪个对象失败）。
+- 数据库写操作必须使用事务，异常时回滚。
+- 文件操作需处理编码与权限问题（读写显式指定 `encoding="utf-8"`）。
+
+## 异步 IO 约束（项目特有）
+
+- UDP 收发统一使用 `loop.run_in_executor(None, sock.recvfrom/sendto, …)`，**禁止使用 `loop.sock_recvfrom()/loop.sock_sendto()`**（Python 3.8 已移除）。
+- 配合 `run_in_executor` 的接收 socket 必须 `setblocking(True)`。
+- 异步循环内禁止执行阻塞调用（同步数据库、文件 IO 应放到 executor 或使用异步封装）。
+
+## 测试要求
+
+- 关键纯函数（ICD 解码、构型比对、飞行阶段判定等）应补充 pytest 用例。
+- 测试文件命名：`test_{模块名}.py`，置于 `tests/` 目录。
+- 每个公开函数至少覆盖：正常、边界、异常三类场景。
+
+## Git 提交规范
+
+- 格式：`type(scope): description`，描述用简体中文。
+- `type` 取值：`feat` / `fix` / `refactor` / `test` / `docs` / `chore`。
+- 示例：`fix(udp): Windows 下 UDP 服务循环崩溃的兼容修复`。
+- 一次提交只做一件事，提交前自查 diff。
+
+## 禁止事项（与 AGENTS.md 一致）
+
+- 不引入新的第三方依赖（除非确认必要）。
+- 不修改数据库迁移逻辑（`database.py` 的 `_migrate_schema`）与既有表结构。
+- 不删除既有 API 接口或测试用例；新增参数必须有默认值，保持向后兼容。
+- 不将 `backend/data/`、`cache/`、`logs/`、`venv/`、`frontend/dist/` 纳入版本控制。
